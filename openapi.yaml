@@ -1,0 +1,283 @@
+openapi: 3.1.0
+info:
+  title: user-todo plugin API
+  version: 0.2.2
+  description: >-
+    Hermes「用户待办」插件的 REST 契约。挂在 dashboard 的 FastAPI app 上，
+    路径前缀 /api/plugins/user-todo，与其它 /api/* 走同一道鉴权门。
+servers:
+  - url: http://127.0.0.1:9119/api/plugins/user-todo
+security:
+  - sessionToken: []
+components:
+  securitySchemes:
+    sessionToken:
+      type: apiKey
+      in: header
+      name: X-Hermes-Session-Token
+  schemas:
+    Item:
+      type: object
+      required: [id, title, detail, status, priority, kind, due_at, source, session_id,
+                 conversation_id, project, cwd, created_at, updated_at, done_at,
+                 archived_at, session_title, session_title_via]
+      properties:
+        id:              {type: integer, example: 12}
+        title:           {type: string,  maxLength: 200, example: "等你确认 dev 合并到 main"}
+        detail:          {type: string,  maxLength: 2000, example: "dev 已 squash 成 1 个提交，你点头后我推 main"}
+        status:          {type: string,  enum: [open, done, archived], example: open}
+        priority:        {type: string,  enum: [low, normal, high], example: high}
+        kind:            {type: string,  enum: [action, decision], example: decision}
+        due_at:          {type: [number, "null"], example: 1796112000}
+        source:          {type: string,  enum: [agent, user], example: agent}
+        session_id:      {type: string,  example: "20261128_165729_a1b2c3"}
+        conversation_id: {type: string,  example: "20261120_090000_d4e5f6"}
+        project:         {type: string,  example: "hermes_plugins"}
+        cwd:             {type: string,  example: "/repo/hermes_plugins"}
+        created_at:      {type: number,  example: 1796110000}
+        updated_at:      {type: number,  example: 1796110000}
+        done_at:         {type: [number, "null"], example: null}
+        archived_at:     {type: [number, "null"], example: null}
+        session_title:   {type: string,  example: "重写 README 并统一 CHANGELOG"}
+        session_title_via: {type: string, enum: [self, child, parent, excerpt, ""], example: self,
+                            description: "标题取自哪里：自己的 / 压缩子会话 / 父会话 / 首条用户消息摘录（oneshot 等没标题的） / 解析不到（空）"}
+    Counts:
+      type: object
+      required: [open, done, archived, total]
+      properties:
+        open: {type: integer, example: 3}
+        done: {type: integer, example: 1}
+        archived: {type: integer, example: 0}
+        total: {type: integer, example: 4}
+    ItemList:
+      type: object
+      required: [items, counts, total, projects]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Item"}}
+        counts: {$ref: "#/components/schemas/Counts"}
+        total: {type: integer, example: 3}
+        projects: {type: array, items: {type: string}, example: [hermes_plugins]}
+    ItemCreate:
+      type: object
+      required: [title]
+      properties:
+        title:    {type: string, maxLength: 200, example: "给我一份生产库只读账号"}
+        detail:   {type: string, maxLength: 2000}
+        priority: {type: string, enum: [low, normal, high]}
+        kind:     {type: string, enum: [action, decision]}
+        due_at:   {type: [string, number, "null"], example: "2026-12-01"}
+    ItemPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title:    {type: string, maxLength: 200}
+        detail:   {type: string, maxLength: 2000}
+        priority: {type: string, enum: [low, normal, high]}
+        kind:     {type: string, enum: [action, decision]}
+        due_at:   {type: [string, number, "null"]}
+        status:   {type: string, enum: [open, done, archived]}
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: {type: string, example: "title 不能为空"}
+paths:
+  /health:
+    get:
+      summary: 插件与库的自检
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  db: {type: string}
+                  initialized: {type: boolean}
+                  counts: {$ref: "#/components/schemas/Counts"}
+              example: {ok: true, db: "plugin-data/user-todo/todos.db", initialized: true,
+                        counts: {open: 3, done: 1, archived: 0, total: 4}}
+  /counts:
+    get:
+      summary: 各状态计数（轻量轮询用）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Counts"}
+              example: {open: 3, done: 1, archived: 0, total: 4}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
+  /items:
+    get:
+      summary: 列出待办
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [open, done, archived, all]}, description: 默认 open}
+        - {name: project, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}, description: 标题/详情模糊匹配}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500}, description: 默认 200}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ItemList"}
+              example:
+                items:
+                  - {id: 12, title: "等你确认 dev 合并到 main", detail: "dev 已 squash 成 1 个提交，你点头后我推 main",
+                     status: open, priority: high, kind: decision, due_at: null, source: agent,
+                     session_id: "20261128_165729_a1b2c3", conversation_id: "20261120_090000_d4e5f6",
+                     project: hermes_plugins, cwd: "/repo/hermes_plugins", created_at: 1796110000,
+                     updated_at: 1796110000, done_at: null, archived_at: null,
+                     session_title: "重写 README 并统一 CHANGELOG", session_title_via: self}
+                counts: {open: 3, done: 1, archived: 0, total: 4}
+                total: 3
+                projects: [hermes_plugins]
+        "400":
+          description: 参数越界
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "limit out of range"}}}
+        "422":
+          description: 参数类型不对 / 缺 body（FastAPI 校验）
+          content: {application/json: {example: {detail: [{type: int_parsing,
+                                       loc: [query, limit], msg: Input should be a valid integer}]}}}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
+    post:
+      summary: 新建一条（用户来源）
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ItemCreate"},
+                                     example: {title: "给我一份生产库只读账号", priority: high}}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              example:
+                ok: true
+                item: {id: 13, title: "给我一份生产库只读账号", detail: "", status: open,
+                       priority: normal, kind: action, due_at: null, source: user,
+                       session_id: "", conversation_id: "", project: "", cwd: "",
+                       created_at: 1796112000, updated_at: 1796112000, done_at: null,
+                       archived_at: null, session_title: "", session_title_via: ""}
+                counts: {open: 4, done: 0, archived: 0, total: 4}
+        "400":
+          description: 校验失败
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"}, example: {detail: "title 不能为空"}}}
+        "422":
+          description: 参数类型不对 / 缺 body（FastAPI 校验）
+          content: {application/json: {example: {detail: [{type: int_parsing,
+                                       loc: [query, limit], msg: Input should be a valid integer}]}}}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
+  /items/{item_id}:
+    parameters:
+      - {name: item_id, in: path, required: true, schema: {type: integer}}
+    patch:
+      summary: 局部更新（title/detail/priority/kind/due_at/status 任一子集）
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ItemPatch"}, example: {title: "改个说法"}}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              example:
+                ok: true
+                item: {id: 13, title: "改个说法", detail: "", status: done, priority: high,
+                       kind: action, due_at: null, source: user, session_id: "", conversation_id: "",
+                       project: "", cwd: "", created_at: 1796112000, updated_at: 1796110500,
+                       done_at: 1796110500, archived_at: null, session_title: "",
+                       session_title_via: ""}
+                counts: {open: 3, done: 1, archived: 0, total: 4}
+        "400": {description: 无可更新字段或校验失败}
+        "404": {description: 不存在}
+        "422":
+          description: 参数类型不对 / 缺 body（FastAPI 校验）
+          content: {application/json: {example: {detail: [{type: int_parsing,
+                                       loc: [query, limit], msg: Input should be a valid integer}]}}}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
+    delete:
+      summary: 硬删除
+      responses:
+        "200":
+          description: OK
+          content: {application/json: {example: {ok: true, deleted: true, counts: {open: 2, done: 1, archived: 0, total: 3}}}}
+        "404": {description: 不存在}
+        "422":
+          description: 参数类型不对 / 缺 body（FastAPI 校验）
+          content: {application/json: {example: {detail: [{type: int_parsing,
+                                       loc: [query, limit], msg: Input should be a valid integer}]}}}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
+  /items/{item_id}/complete:
+    post:
+      summary: 标记完成（status=done）
+      parameters:
+        - {name: item_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: OK
+          content: {application/json: {example: {ok: true, item: {id: 13, status: done, done_at: 1796110500}}}}
+        "404": {description: 不存在}
+        "422":
+          description: 参数类型不对 / 缺 body（FastAPI 校验）
+          content: {application/json: {example: {detail: [{type: int_parsing,
+                                       loc: [query, limit], msg: Input should be a valid integer}]}}}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
+  /items/{item_id}/reopen:
+    post:
+      summary: 重新打开（status=open）
+      parameters:
+        - {name: item_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: OK
+          content: {application/json: {example: {ok: true, item: {id: 13, status: open, done_at: null}}}}
+        "404": {description: 不存在}
+        "422":
+          description: 参数类型不对 / 缺 body（FastAPI 校验）
+          content: {application/json: {example: {detail: [{type: int_parsing,
+                                       loc: [query, limit], msg: Input should be a valid integer}]}}}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
+  /items/{item_id}/archive:
+    post:
+      summary: 归档（status=archived）
+      parameters:
+        - {name: item_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: OK
+          content: {application/json: {example: {ok: true, item: {id: 13, status: archived, archived_at: 1796110600}}}}
+        "404": {description: 不存在}
+        "422":
+          description: 参数类型不对 / 缺 body（FastAPI 校验）
+          content: {application/json: {example: {detail: [{type: int_parsing,
+                                       loc: [query, limit], msg: Input should be a valid integer}]}}}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}

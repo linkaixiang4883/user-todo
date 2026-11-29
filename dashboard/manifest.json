@@ -1,0 +1,13 @@
+{
+  "name": "user-todo",
+  "label": "待办（我的）",
+  "description": "面向人的待办清单：agent 记录需要你拍板/动手的事项，可在此增删改、完成、归档",
+  "icon": "ListChecks",
+  "version": "0.2.2",
+  "tab": {
+    "path": "/user-todo",
+    "position": "end"
+  },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}
