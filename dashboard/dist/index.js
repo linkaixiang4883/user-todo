@@ -194,6 +194,8 @@
     var editS = useState(null); var editing = editS[0], setEditing = editS[1];
     var draftS = useState({}); var draft = draftS[0], setDraft = draftS[1];
     var newS = useState(''); var newTitle = newS[0], setNewTitle = newS[1];
+    var projS = useState([]); var projects = projS[0], setProjects = projS[1];
+    var pickS = useState(''); var pickProject = pickS[0], setPickProject = pickS[1];
     var confirmS = useState(null); var confirmId = confirmS[0], setConfirmId = confirmS[1];
     var autoS = useState(readPref()); var auto = autoS[0], setAuto = autoS[1];
     var confirmTimer = useRef(null);
@@ -216,6 +218,13 @@
     loadRef.current = load;
 
     useEffect(function () { load(); }, [load]);
+
+    // 项目下拉：一次拉全量选项（Hermes 未归档项目 + 待办已用项目）；失败只留「无项目」
+    useEffect(function () {
+      fetchJSON(API + '/projects').then(function (d) {
+        setProjects((d && d.projects) || []);
+      }).catch(function () { /* 下拉不可用不影响主流程 */ });
+    }, []);
 
     // 搜索防抖：输入立刻回显，查询词 250ms 后才生效
     useEffect(function () {
@@ -303,7 +312,9 @@
     function add() {
       var title = String(newTitle || '').trim();
       if (!title) return;
-      send('POST', '/items', { title: title }).then(function (ok) {
+      var body = { title: title };
+      if (pickProject) body.project = pickProject;   // 可选项：不选=无项目（沿用旧行为）
+      send('POST', '/items', body).then(function (ok) {
         if (ok) setNewTitle('');
       });
     }
@@ -341,6 +352,14 @@
         onKeyDown: function (e) { if (e.key === 'Enter') add(); },
         style: { flex: '1 1 auto', padding: '5px 8px', borderRadius: '6px', border: '1px solid ' + C.border, background: 'transparent', color: C.text }
       }),
+      h('select', {
+        key: 'p', value: pickProject, 'data-act': 'pick-project', 'aria-label': '归属项目（可选）',
+        title: '归属项目（可留空）',
+        onChange: function (e) { setPickProject(e.target.value); },
+        style: { padding: '5px 8px', borderRadius: '6px', border: '1px solid ' + C.border, background: C.card, color: C.text, maxWidth: '180px' }
+      }, [h('option', { key: '', value: '', style: { background: C.card, color: C.text } }, '（无项目）')].concat(projects.map(function (p) {
+        return h('option', { key: p, value: p, style: { background: C.card, color: C.text } }, p);
+      }))),
       h('button', { key: 'b', type: 'button', 'data-act': 'add', onClick: add, style: btn(true) }, '添加')
     ]);
 

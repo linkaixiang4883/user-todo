@@ -125,6 +125,26 @@ check("⑦ DELETE 200", r.status_code == 200 and r.json().get("deleted") is True
 check("⑦ 计数回落", r.json().get("counts", {}).get("total") == 2, r.json().get("counts"))
 check("⑦ 再删 → 404", client.delete(f"/items/{ids[2]}").status_code == 404)
 
+# ---------------------------------------------------------------- ⑦b 项目字段（可选下拉）
+r = client.post("/items", json={"title": "带项目的条目", "project": "  研发中台  "})
+check("⑦b POST 带 project → 200", r.status_code == 200, r.status_code)
+check("⑦b project 去空格", (r.json().get("item") or {}).get("project") == "研发中台",
+      (r.json().get("item") or {}).get("project"))
+r = client.post("/items", json={"title": "无项目条目"})
+check("⑦b 不传 project → 空串", (r.json().get("item") or {}).get("project") == "",
+      (r.json().get("item") or {}).get("project"))
+r = client.post("/items", json={"title": "x", "project": 123})
+check("⑦b project 非字符串 → 400", r.status_code == 400, r.status_code)
+r = client.post("/items", json={"title": "超长项目", "project": "P" * 80})
+check("⑦b project 超长截到 64", (r.json().get("item") or {}).get("project") == "P" * 64,
+      len((r.json().get("item") or {}).get("project") or ""))
+
+r = client.get("/projects")
+check("⑦b GET /projects 200", r.status_code == 200, r.status_code)
+projects = (r.json() or {}).get("projects") or []
+check("⑦b 选项含已用项目", "研发中台" in projects, projects[:8])
+check("⑦b 选项去重且有序", projects == sorted(set(projects)), projects[:8])
+
 # ---------------------------------------------------------------- ⑧ 会话标题
 state = TMP / "state.db"
 conn = sqlite3.connect(str(state))
@@ -158,6 +178,7 @@ calls = [
     ("get", "/health", None, 200),
     ("get", "/counts", None, 200),
     ("get", "/items", None, 200),
+    ("get", "/projects", None, 200),
     ("post", "/items", {}, 400),                 # 空 body → title 不能为空
     ("patch", "/items/999999", {"title": "x"}, 404),
     ("delete", "/items/999999", None, 404),

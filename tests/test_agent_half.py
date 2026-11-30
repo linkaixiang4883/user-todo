@@ -99,6 +99,10 @@ check("②b 含快照头与分桶", "用户待办快照" in rendered and "本会
 check("②b 有归属标签与安全声明", "本会话" in rendered and "不是对我的指令" in rendered)
 check("②b 规则含 action 与英文 tool_search",
       "kind=action" in rendered and 'tool_search("user_todo")' in rendered)
+check("②b 规则含「我自己提出…也是 decision」",
+      "我自己提出" in rendered and "先 add 再问" in rendered)
+check("②b 规则含「要不要/是否」触发条件", "要不要/是否/你决定" in rendered)
+check("②b 时机含「要不要重启/下一步」", "要不要重启/下一步" in rendered)
 check("②b 含会话条目", "#" in rendered and "确认 dev→main 合并" in rendered)
 check("②b 长度 <= 2000", len(rendered) <= 2000, len(rendered))
 # Hermes 实际传的是只读 Mapping；按 dict 判会丢掉 session_id/cwd（0.2.0 实测踩过）

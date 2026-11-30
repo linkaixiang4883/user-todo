@@ -67,9 +67,27 @@ export function useState(init) {
   }];
 }
 export function useRef(init) { const k = i++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; }
+export function useEffect(fn, deps) {
+  const k = i++;
+  const s = slots[k];
+  const changed = !s || !deps || !s.deps
+    || s.deps.length !== deps.length || deps.some((d, n) => d !== s.deps[n]);
+  if (changed) slots[k] = { deps: deps || [], fn, run: true };
+}
+export function __flushEffects() {
+  for (const s of slots) {
+    if (s && s.run) {
+      s.run = false;
+      try {
+        const out = s.fn();
+        if (typeof out === 'function') s.cleanup = out;
+      } catch (e) { globalThis.__effectError = String((e && e.message) || e); }
+    }
+  }
+}
 export function __reset() { i = 0; slots.length = 0; globalThis.__dirty = false; }
 export function __beginRender() { i = 0; }
-export default { useState, useRef };
+export default { useState, useRef, useEffect };
 `);
 
 writeModule('react/jsx-runtime.js', `
@@ -92,6 +110,7 @@ const registered = [];
 const ctx = {
   rest: async (p, opts) => {
     restCalls.push({ path: p, method: (opts && opts.method) || 'GET', body: opts && opts.body });
+    if (p === '/projects') return { projects: ['hermes_plugins', 'hermes-android'], ok: true };
     return {};
   },
   register: (contrib) => { registered.push(contrib); return () => {}; }
@@ -142,6 +161,7 @@ function rerender() {
     reactMod.__beginRender();
     tree = pane.render();
     if (tree && typeof tree.type === 'function') tree = tree.type(tree.props);
+    if (reactMod.__flushEffects) reactMod.__flushEffects();   // effect 里 setState 也算脏
   } while (globalThis.__dirty && ++guard < 20);
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -240,6 +260,49 @@ ctx.rest = origRest;
 
 // ㉓ 写成功后确实触发 invalidate（不是假装成功）
 check('㉓ 写后调用 invalidateQueries', sdk.invalidates.length > 0, sdk.invalidates.length);
+
+// ㉔-㉖ 项目下拉（可选）：选项来自 /projects，添加时随 body 带上 project
+rerender();
+await tick();
+rerender();
+const select = all().find((n) => n.props && n.props['data-act'] === 'pick-project');
+const selectText = select ? texts(select).join(' ') : '';
+if (!select) console.log('DEBUG acts:', JSON.stringify(all().map((n) => n.props && n.props['data-act']).filter(Boolean)));
+else if (!selectText) console.log('DEBUG select:', select.type, JSON.stringify(Object.keys(select.props)), JSON.stringify(select.props.children));
+check('㉔ 项目下拉存在且含「无项目」+ 真实项目',
+  !!select && selectText.includes('（无项目）') && selectText.includes('hermes_plugins'), selectText);
+const opt0 = select && select.props.children && select.props.children[0];
+check('㉔ 选项带显式配色（否则暗色主题下白底白字）',
+  !!(opt0 && opt0.props && opt0.props.style && opt0.props.style.background && opt0.props.style.color),
+  opt0 && JSON.stringify(opt0.props.style));
+check('㉔ 下拉选项来自 GET /projects',
+  restCalls.some((c) => c.method === 'GET' && c.path === '/projects'),
+  JSON.stringify(restCalls.map((c) => c.method + ' ' + c.path).slice(0, 6)));
+
+const titleInput = all().find((n) => n.type === 'input' && n.props && n.props.placeholder === '加一条待办…');
+if (select) select.props.onChange({ target: { value: 'hermes_plugins' } });
+if (titleInput) titleInput.props.onChange({ target: { value: '带项目的新条目' } });
+rerender();
+const addBtn = all().find((n) => n.type === 'button' && String(n.props.children) === '添加');
+if (addBtn) addBtn.props.onClick();
+await tick();
+const addPost = restCalls.filter((c) => c.method === 'POST' && c.path === '/items').pop();
+check('㉕ 添加时 body 带选中项目',
+  !!(addPost && addPost.body && addPost.body.project === 'hermes_plugins'
+     && addPost.body.title === '带项目的新条目'), JSON.stringify(addPost || {}));
+
+// 不选项目时不应带 project 字段（保持旧行为）
+const select2 = all().find((n) => n.props && n.props['data-act'] === 'pick-project');
+if (select2) select2.props.onChange({ target: { value: '' } });
+const titleInput2 = all().find((n) => n.type === 'input' && n.props && n.props.placeholder === '加一条待办…');
+if (titleInput2) titleInput2.props.onChange({ target: { value: '无项目的新条目' } });
+rerender();
+const addBtn2 = all().find((n) => n.type === 'button' && String(n.props.children) === '添加');
+if (addBtn2) addBtn2.props.onClick();
+await tick();
+const addPost2 = restCalls.filter((c) => c.method === 'POST' && c.path === '/items').pop();
+check('㉖ 不选项目 → body 不带 project',
+  !!(addPost2 && addPost2.body && !('project' in addPost2.body)), JSON.stringify(addPost2 || {}));
 
 const failed = results.filter((r) => !r.ok).map((r) => r.name);
 console.log('');

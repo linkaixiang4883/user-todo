@@ -122,7 +122,8 @@ patch_props = set(doc["components"]["schemas"]["ItemPatch"]["properties"])
 check("⑩ ItemPatch 字段 == core.EDITABLE", patch_props == set(core.EDITABLE),
       sorted(patch_props ^ set(core.EDITABLE)))
 create_props = set(doc["components"]["schemas"]["ItemCreate"]["properties"])
-check("⑩ ItemCreate 字段 == add_item 的参数", create_props == {"title", "detail", "priority", "kind", "due_at"},
+check("⑩ ItemCreate 字段 == add_item 的参数",
+      create_props == {"title", "detail", "priority", "kind", "due_at", "project"},
       sorted(create_props))
 
 # ⑪ query 边界与代码一致（limit 1..500、offset >= 0）
@@ -131,10 +132,10 @@ check("⑪ limit 边界", params["limit"]["schema"].get("minimum") == 1
       and params["limit"]["schema"].get("maximum") == 500, params["limit"]["schema"])
 check("⑪ offset 下界", params["offset"]["schema"].get("minimum") == 0, params["offset"]["schema"])
 
-# ⑫ 503 覆盖：除 /health 外每个 operation 都要声明
+# ⑫ 503 覆盖：除 /health 与 /projects（只读、不依赖待办库）外每个 operation 都要声明
 no_busy = []
 for path, ops in doc["paths"].items():
-    if path == "/health":
+    if path in {"/health", "/projects"}:
         continue
     for method, op in ops.items():
         if method == "parameters":

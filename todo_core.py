@@ -28,6 +28,7 @@ SOURCES = ("agent", "user")
 
 MAX_TITLE = 200
 MAX_DETAIL = 2000
+MAX_PROJECT = 64
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
@@ -290,6 +291,15 @@ def _norm_detail(value: Any) -> str:
     return value.strip()
 
 
+def _norm_project(value: Any) -> str:
+    """项目标签：与 project_label 的 64 字上限一致；空串表示「无项目」。"""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("project 必须是字符串")
+    return value.strip()[:MAX_PROJECT]
+
+
 def _norm_choice(value: Any, allowed: Iterable[str], field: str, default: str,
                  *, strict: bool = False) -> str:
     """`strict=True` 时空串 / null 都报错 —— PATCH 传 status="" / null 不能静默把条目改回 open。"""
@@ -371,6 +381,41 @@ def project_label(cwd: str) -> str:
     return base if base and len(base) <= 64 else ""
 
 
+def list_project_options(path: Optional[Path] = None) -> List[str]:
+    """项目下拉选项：projects.db 里未归档的项目名 + 待办里用过的项目名（并集、去重、排序）。
+
+    只读、防御式：projects.db 读不到就只回待办里用过的；待办库未就绪就只回 projects.db 的。
+    """
+    names = set()
+    try:
+        from hermes_constants import get_hermes_home
+        p = get_hermes_home() / "projects.db"
+        if p.is_file():
+            conn = sqlite3.connect(_uri(p, True), uri=True, timeout=1.0)
+            try:
+                for (name,) in conn.execute(
+                        "SELECT name FROM projects WHERE archived = 0 ORDER BY name"):
+                    text = str(name or "").strip()
+                    if text:
+                        names.add(text[:MAX_PROJECT])
+            finally:
+                conn.close()
+    except Exception:
+        pass
+    try:
+        target = Path(path or db_path())
+        if _schema_ok(target):
+            with connect(target, readonly=True) as conn:
+                for (name,) in conn.execute(
+                        "SELECT DISTINCT project FROM items WHERE project <> ''"):
+                    text = str(name or "").strip()
+                    if text:
+                        names.add(text)
+    except sqlite3.Error:
+        pass
+    return sorted(names)
+
+
 # ---------------------------------------------------------------- 行 → dict
 def _row(r: sqlite3.Row) -> Dict[str, Any]:
     out = {k: r[k] for k in _COLUMNS}
@@ -394,7 +439,7 @@ def add_item(title: Any, *, detail: Any = "", priority: Any = "normal", kind: An
         _norm_choice(source, SOURCES, "source", "user"),
         str(session_id or ""),
         str(conversation_id or ""),
-        str(project if project is not None else project_label(cwd)),
+        _norm_project(project) if project is not None else project_label(cwd),
         str(cwd or ""),
         now,
         now,

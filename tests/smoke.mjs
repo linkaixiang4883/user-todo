@@ -97,7 +97,7 @@ function makeItem(payload) {
     id: nextId++, title: payload.title || '', detail: payload.detail || '',
     status: payload.status || 'open', priority: payload.priority || 'normal',
     kind: payload.kind || 'action', due_at: payload.due_at == null ? null : payload.due_at,
-    source: 'user', session_id: '', conversation_id: '', project: '', cwd: '',
+    source: 'user', session_id: '', conversation_id: '', project: payload.project || '', cwd: '',
     created_at: now, updated_at: now, done_at: null, archived_at: null
   };
 }
@@ -117,6 +117,10 @@ async function fetchJSON(url, init) {
 
   if (method === 'GET' && path === '/items') return listOf(qs.get('status') || 'open', qs.get('q') || '');
   if (method === 'GET' && path === '/counts') return counts();
+  if (method === 'GET' && path === '/projects') {
+    const used = [...new Set(store.map((r) => r.project).filter(Boolean))];
+    return { ok: true, projects: [...new Set(used.concat(['hermes_plugins', 'hermes-android']))].sort() };
+  }
   if (method === 'POST' && path === '/items') { const it = makeItem(body || {}); store.push(it); return { ok: true, item: it }; }
   const patch = path.match(/^\/items\/(\d+)$/);
   if (method === 'PATCH' && patch) {
@@ -374,6 +378,52 @@ await flush();
 const failText = pageText();
 check('⑩ 读失败显示错误', failText.includes('读取失败'), failText.slice(0, 120));
 check('⑩ 读失败时不显示「没有匹配」', !failText.includes('没有匹配'), failText.slice(0, 160));
+
+// ⑪ 项目下拉（可选）：选项来自 /projects；选中则随 POST 带 project，不选则不带
+store.length = 0;
+store.push(makeItem({ title: '写下周计划' }));
+const searchReset = one((n) => n.type === 'input' && String(n.props.placeholder || '').indexOf('搜索标题') >= 0);
+if (searchReset) searchReset.props.onChange({ target: { value: '' } });
+await flush(6, 80);                      // 清掉 ⑧⑨ 留下的查询词（否则行被过滤掉）
+byAct('reload')[0].props.onClick();
+await flush();
+const pick = one((n) => n.props && n.props['data-act'] === 'pick-project');
+const pickText = pick ? texts(pick).join(' ') : '';
+check('⑪ 项目下拉存在', !!pick);
+const opt0 = pick && pick.props.children && pick.props.children[0];
+check('⑪ 选项带显式配色（否则暗色主题下白底白字）',
+  !!(opt0 && opt0.props && opt0.props.style && opt0.props.style.background && opt0.props.style.color),
+  opt0 && JSON.stringify(opt0.props.style));
+check('⑪ 选项含「无项目」+ 真实项目',
+  pickText.includes('（无项目）') && pickText.includes('hermes_plugins'), pickText);
+check('⑪ 选项来自 GET /projects',
+  calls.some((c) => c.method === 'GET' && /\/projects$/.test(c.url)));
+
+if (pick) pick.props.onChange({ target: { value: 'hermes-android' } });
+const adder = one((n) => n.type === 'input' && String(n.props.placeholder || '').indexOf('加一条待办') >= 0);
+if (adder) adder.props.onChange({ target: { value: '带项目的新条目' } });
+settle();
+byAct('add')[0].props.onClick();
+await flush();
+const post = calls.filter((c) => c.method === 'POST' && /\/items$/.test(c.url)).pop();
+check('⑪ 选中项目 → body 带 project',
+  !!(post && post.body && post.body.project === 'hermes-android'), JSON.stringify(post || {}));
+check('⑪ 新行显示项目归属', (() => {
+  const added = store[store.length - 1];
+  const row = one((n) => n.props && String(n.props['data-row']) === String(added && added.id));
+  return !!row && texts(row).join(' ').includes('hermes-android');
+})(), pageText().slice(0, 160));
+
+const pick2 = one((n) => n.props && n.props['data-act'] === 'pick-project');
+if (pick2) pick2.props.onChange({ target: { value: '' } });
+const adder2 = one((n) => n.type === 'input' && String(n.props.placeholder || '').indexOf('加一条待办') >= 0);
+if (adder2) adder2.props.onChange({ target: { value: '无项目条目' } });
+settle();
+byAct('add')[0].props.onClick();
+await flush();
+const post2 = calls.filter((c) => c.method === 'POST' && /\/items$/.test(c.url)).pop();
+check('⑪ 不选项目 → body 不带 project',
+  !!(post2 && post2.body && !('project' in post2.body)), JSON.stringify(post2 || {}));
 
 const failed = results.filter((r) => !r.ok).map((r) => r.name);
 console.log('');

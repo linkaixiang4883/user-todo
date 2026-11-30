@@ -6,7 +6,7 @@
  * 样式：只用桌面主题变量（--ui-*），不硬编码颜色、不设背景。
  */
 import { queryClient, useQuery } from '@hermes/plugin-sdk'
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
 const ID = 'user-todo'
@@ -36,7 +36,8 @@ const styles = {
     border: `1px solid ${on ? UI.stroke : 'transparent'}`,
     background: 'transparent', color: on ? UI.strong : UI.faint
   }),
-  adder: { display: 'flex', gap: '4px', padding: '4px 8px' },
+  adderBox: { display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 8px' },
+  adder: { display: 'flex', gap: '4px' },
   input: {
     flex: '1 1 auto', minWidth: 0, padding: '3px 6px', borderRadius: '4px',
     border: `1px solid ${UI.stroke}`, background: 'transparent', color: UI.strong, fontSize: '12px'
@@ -73,6 +74,9 @@ const styles = {
   select: {
     padding: '3px 6px', borderRadius: '4px', border: `1px solid ${UI.stroke}`,
     background: 'var(--ui-bg-elevated)', color: UI.strong, fontSize: '12px'
+  },
+  option: {
+    background: 'var(--ui-bg-elevated)', color: 'var(--ui-text-primary)'
   },
   actions: { display: 'flex', gap: '4px', marginTop: '4px', flexWrap: 'wrap' },
   btn: (primary, color) => ({
@@ -111,11 +115,20 @@ function Pane() {
   const [draft, setDraft] = useState({})
   const [confirmId, setConfirmId] = useState(null)
   const [newTitle, setNewTitle] = useState('')
+  const [projects, setProjects] = useState([])
+  const [newProject, setNewProject] = useState('')
   const [err, setErr] = useState('')
 
   const { data, isLoading, isError, error } = useItems(tab, q)
   const rows = (data && data.items) || []
   const counts = (data && data.counts) || { open: 0, done: 0, archived: 0, total: 0 }
+
+  // 项目下拉选项：一次拉全量（Hermes 未归档项目 + 待办已用项目）；失败不影响主流程
+  useEffect(() => {
+    rest('/projects')
+      .then((d) => setProjects((d && d.projects) || []))
+      .catch(() => {})
+  }, [])
 
   const busyRef = useRef(false)
 
@@ -174,7 +187,9 @@ function Pane() {
   function add() {
     const title = String(newTitle || '').trim()
     if (!title) return
-    run('POST', '/items', { title }).then((ok) => {
+    const body = { title }
+    if (newProject) body.project = newProject      // 可选项：不选=无项目（沿用旧行为）
+    run('POST', '/items', body).then((ok) => {
       if (ok) setNewTitle('')
     })
   }
@@ -351,18 +366,37 @@ function Pane() {
         )
       }),
       jsxs('div', {
-        style: styles.adder,
+        style: styles.adderBox,
         children: [
-          jsx('input', {
-            style: styles.input,
-            value: newTitle,
-            placeholder: '加一条待办…',
-            onChange: (e) => setNewTitle(e.target.value),
-            onKeyDown: (e) => {
-              if (e.key === 'Enter') add()
-            }
+          jsx('select', {
+            style: Object.assign({}, styles.input, {
+              flex: '0 0 auto', background: 'var(--ui-bg-elevated)', color: UI.strong
+            }),
+            value: newProject,
+            'data-act': 'pick-project',
+            'aria-label': '归属项目（可选）',
+            title: '归属项目（可留空）',
+            onChange: (e) => setNewProject(e.target.value),
+            children: [
+              jsx('option', { value: '', style: styles.option, children: '（无项目）' }),
+              ...projects.map((p) => jsx('option', { value: p, style: styles.option, children: p }, p))
+            ]
           }),
-          jsx('button', { type: 'button', style: styles.btn(true), onClick: add, children: '添加' })
+          jsxs('div', {
+            style: styles.adder,
+            children: [
+              jsx('input', {
+                style: styles.input,
+                value: newTitle,
+                placeholder: '加一条待办…',
+                onChange: (e) => setNewTitle(e.target.value),
+                onKeyDown: (e) => {
+                  if (e.key === 'Enter') add()
+                }
+              }),
+              jsx('button', { type: 'button', style: styles.btn(true), onClick: add, children: '添加' })
+            ]
+          })
         ]
       }),
       err ? jsx('div', { style: styles.error, children: err }) : null,

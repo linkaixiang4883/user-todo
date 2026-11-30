@@ -57,6 +57,12 @@ def get_counts() -> Dict[str, Any]:
     return core.counts()
 
 
+@router.get("/projects")
+def get_projects() -> Dict[str, Any]:
+    """项目下拉选项（Hermes 未归档项目 + 待办已用项目）；只读，未初始化也返回可用列表。"""
+    return {"projects": core.list_project_options(), "ok": True}
+
+
 @router.get("/items")
 def get_items(status: str = Query("open"), project: Optional[str] = None,
                     q: Optional[str] = None, limit: int = Query(200),
@@ -81,7 +87,8 @@ def create_item(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         item = core.add_item(body.get("title"), detail=body.get("detail") or "",
                              priority=body.get("priority") or "normal",
                              kind=body.get("kind") or "action",
-                             due_at=body.get("due_at"), source="user")
+                             due_at=body.get("due_at"), source="user",
+                             project=body.get("project"))
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"ok": True, "item": _with_titles([item])[0]}

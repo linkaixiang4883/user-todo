@@ -336,6 +336,22 @@ d4 = core.injection_items(session_id="S1", project="projA", path=missing)
 check("㉒ 未就绪返回空", d4["items"] == [] and d4["counts"]["open"] == 0)
 check("㉒ 不建库（文件仍不存在）", not missing.exists())
 
+# ㉓ 项目字段：显式传入去空格并按 64 截断；非字符串报错；下拉选项并集有序
+p1 = core.add_item("显式项目", project="  研发中台  ")
+check("㉓ 显式 project 去空格", p1["project"] == "研发中台", p1["project"])
+p2 = core.add_item("超长项目", project="P" * 80)
+check("㉓ project 截到 64", p2["project"] == "P" * 64, len(p2["project"]))
+try:
+    core.add_item("坏项目", project=123)
+    raised = False
+except ValueError:
+    raised = True
+check("㉓ 非字符串 project → ValueError", raised)
+
+opts = core.list_project_options()
+check("㉓ 下拉选项含显式项目", "研发中台" in opts, opts[:6])
+check("㉓ 下拉选项去重且有序", opts == sorted(set(opts)), opts[:6])
+
 print()
 print("FAILED: none" if not failures else "FAILED: " + ", ".join(failures))
 sys.exit(1 if failures else 0)

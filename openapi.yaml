@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: user-todo plugin API
-  version: 0.2.2
+  version: 0.3.1
   description: >-
     Hermes「用户待办」插件的 REST 契约。挂在 dashboard 的 FastAPI app 上，
     路径前缀 /api/plugins/user-todo，与其它 /api/* 走同一道鉴权门。
@@ -66,6 +66,8 @@ components:
         priority: {type: string, enum: [low, normal, high]}
         kind:     {type: string, enum: [action, decision]}
         due_at:   {type: [string, number, "null"], example: "2026-12-01"}
+        project:  {type: string, maxLength: 64, description: "归属项目（可留空=无项目）；选项见 GET /projects",
+                   example: "hermes_plugins"}
     ItemPatch:
       type: object
       minProperties: 1
@@ -113,6 +115,21 @@ paths:
           description: 本地库不可用（打不开 / 无权限）
           content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
                                        example: {detail: "待办库不可用: unable to open database file"}}}
+  /projects:
+    get:
+      summary: 项目下拉选项（Hermes 未归档项目 + 待办已用项目；只读，未初始化也可用）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, projects]
+                properties:
+                  ok: {type: boolean, example: true}
+                  projects: {type: array, items: {type: string}, example: [hermes-android, hermes_plugins]}
+              example: {ok: true, projects: [hermes-android, hermes_plugins]}
   /items:
     get:
       summary: 列出待办

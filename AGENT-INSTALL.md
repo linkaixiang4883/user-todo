@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.2.2`（文件校验和以附录 A 为准） |
+| 包版本 | `0.3.1`（文件校验和以附录 A 为准） |
 | 安装源 | 本文件所在目录 = 插件树本身，同时是 **Git 仓库的子目录**（`hermes plugins install` 可直接装） |
 | 安装目标 | `<HERMES_HOME>/plugins/user-todo/` |
 | 派生目标（App 自动写，**不要手改**） | `<HERMES_HOME>/desktop-plugins/user-todo/` |
@@ -128,6 +128,8 @@ grep -hE "Mounted plugin API routes( via the plugin host)?: /api/plugins/user-to
   "$HH/logs/"*.log | tail -1
 curl -s -H "X-Hermes-Session-Token: <token>" http://127.0.0.1:9119/api/plugins/user-todo/health
 # 期望：{"ok": true, "db": "plugin-data/user-todo/todos.db", "initialized": …}
+curl -s -H "X-Hermes-Session-Token: <token>" http://127.0.0.1:9119/api/plugins/user-todo/projects
+# 期望：{"ok": true, "projects": ["…"]}（Hermes 未归档项目 + 待办已用项目；待办库没建也能调）
 ```
 
 > 裸 `curl` 不带凭据一定 401（或 302 到 `/login`）——这是**鉴权门**，不是插件坏了。
@@ -153,6 +155,7 @@ PY
 | 位置 | 期望 |
 |---|---|
 | 仪表盘 `/user-todo` | 看到刚才那条；新建一条、勾完成、归档、删除（两段确认）各成功一次 |
+| 项目下拉（新建行） | 选一个项目再添加 → 新行「项目」列显示该名字；不选则显示 `—`；选项含 Hermes 未归档项目与待办里用过的项目 |
 | 桌面右侧「待办」面板 | 能看同一份数据；与页面互相 15s 内同步 |
 | 会话标题列 | 多数会话有标题；压缩过的会话显示续写标题（`child`），oneshot / cli 这类没有标题的回退首条用户消息摘录（`excerpt`）；解析不到时为空，清单本体不受影响 |
 | 系统提示注入 | 新会话里能找到 `【注入于` 与 `#id` 行（见 §5.6）；会话中途新增待办后该段**不变**（证明是快照） |
@@ -204,21 +207,21 @@ python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-h
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 392 | `704e69246e0de0ef94ee926eaf03f544309d99acb9146c1dd8ebe193011e0c4d` |
-| `__init__.py` | 15363 | `daed0ed0904f317528cd8aab5bf92a029df206cc442902dcd35c8c314ad8c502` |
-| `todo_core.py` | 32811 | `66bd3e6bd3594ab36a596743da1093fd32fb2287f8bd4195ff5d1140fa5817b3` |
-| `API.md` | 11011 | `2dfb018d5e05b92ef30cdadc29186d37780946c1326ae22681c403b905c31179` |
-| `openapi.yaml` | 14348 | `ebbd380ce9ffe7ec2b104a298bf99af60255f25af1ea27ec218cbe7e8b231796` |
-| `dashboard/manifest.json` | 353 | `4bd43bea45c55138a748c0a6b2952499cca486399d07e609b476d889a58799cf` |
-| `dashboard/plugin_api.py` | 4437 | `44e2e61d14cb6d00591e871ee3c9a17b651f48c635b1f814a387c8b9e265210f` |
-| `dashboard/dist/index.js` | 18897 | `a52fcad7039fd68dbe53cc9ba11ece5875a5a67de7bd1346bcd97912a650f7f9` |
-| `desktop/plugin.js` | 15169 | `39d17ec4b846088189da69b53e215569c435584e7109dd5c744705fcfcd2252f` |
-| `tests/test_todo_core.py` | 16608 | `4d0e80723a586a2f26212242b1ac78bda6a7ff52245f7b9c8fe687f695d41513` |
-| `tests/test_agent_half.py` | 11354 | `c3e414c1594392190641076e61a3515e30b6d5b2b35aa0ba14cdd298eb8f939b` |
-| `tests/test_plugin_api.py` | 10771 | `af343b2a8fd652d276b53754f67ade5c106e003dfd830590b261107dd2ca5d42` |
-| `tests/test_openapi.py` | 6217 | `69755380cf19c7f689043b28da56760cd4fb8de9ef6343e79561761b5d0f1e05` |
-| `tests/smoke.mjs` | 15828 | `51931156bad85a72f89b4bf17d6c92669e1f594168df4261042b374256b5d7d0` |
-| `tests/desktop_smoke.mjs` | 11281 | `e687fb3bf277f455c5478d509ce2ffe3e84000f2b32c75d6a0742c4d91d77da2` |
+| `plugin.yaml` | 392 | `24cb505370c03e91e20d17fe40d7ebb831758f5b34cd93190011320a1d551ed9` |
+| `__init__.py` | 15764 | `ff629e97e7072a30e087f4902ca9a8ad40a107340052253d9af1f762c0504d77` |
+| `todo_core.py` | 34517 | `a0ae01d9181dd7653e8b972df31b7fe5b76096a6ce6c2f8adaa1a4b6d640ff8b` |
+| `API.md` | 11676 | `16d2b4aefe36bab131d2ba96b187cd081efbea116b87dccf144d4c971af31b67` |
+| `openapi.yaml` | 15126 | `1ffd44c9903eb9746712249f0567d33842aa7f50f6036a5d3156beb10a84ea4b` |
+| `dashboard/manifest.json` | 353 | `67f6363ee50aa6dd1bf38eb45ffc2f31fea091b8512053f965ca414d354207f6` |
+| `dashboard/plugin_api.py` | 4751 | `2adf096efcc6b3613fe96f3b0fd13a24738706904e8827fc46a9a8b31c2d9ac9` |
+| `dashboard/dist/index.js` | 20174 | `d4c0da1d8d73ed33cb4fe659e988e510df528f85a0cd5aa212e52ff0650f760b` |
+| `desktop/plugin.js` | 16632 | `b552e91ba1e9e76e59f483a8217b8697ebcf9c7ecdaee3c5f4ef24e2b5a9da8b` |
+| `tests/test_todo_core.py` | 17347 | `8308fe32022446ed254407e3c4c6e6099e8783dbee16dbf48129e7a647cdd520` |
+| `tests/test_agent_half.py` | 11683 | `3a038f91f3d6f12f376903c7cd8ffbfce3ac02bde543560cd1794bc5c4bbcb64` |
+| `tests/test_plugin_api.py` | 12122 | `fc082d4136be4e74579e57954b2a143d7d312a9fa45de0b3adf5de71c4d6387f` |
+| `tests/test_openapi.py` | 6295 | `7c16c8200e48e559d9de64e8f145826958bcaa7336a7fc78820911bcaa20d1cb` |
+| `tests/smoke.mjs` | 18774 | `5e274dc3da6031358d09c25b53964224a957970962cb642b5518aa366b35b33d` |
+| `tests/desktop_smoke.mjs` | 14820 | `33696f5bfb23d6367b2d01da1884abb5886eda06fca103a5d324f85fa8e08f99` |
 
 ---
 

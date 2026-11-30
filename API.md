@@ -60,7 +60,7 @@ curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>"   http://127.0.0.
 | `source` | enum | 否 | `agent`（agent 记的）/ `user`（人建的） |
 | `session_id` | string | 否 | 创建时所在会话；REST 新建为空串 |
 | `conversation_id` | string | 否 | 会话首段 id（压缩后不变）；REST 新建为空串 |
-| `project` | string | 否 | 项目名（agent 侧由 cwd 推出）；REST 新建为空串 |
+| `project` | string | 否 | 项目名（agent 侧由 cwd 推出；REST 新建可显式传，留空=无项目） |
 | `cwd` | string | 否 | 创建时会话的工作目录 |
 | `created_at` | number | 否 | epoch 秒，只读 |
 | `updated_at` | number | 否 | epoch 秒，只读 |
@@ -75,7 +75,7 @@ curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>"   http://127.0.0.
 
 ## 4. 端点
 
-9 个 operation，全部返回 `application/json`。
+10 个 operation，全部返回 `application/json`。
 
 ### `GET /health`
 
@@ -98,6 +98,19 @@ curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>" "http://127.0.0.1
 
 ```json
 {"open": 3, "done": 1, "archived": 0, "total": 4}
+```
+
+### `GET /projects`
+
+项目下拉选项：**Hermes 未归档项目名**（`projects.db`）∪ **待办里用过的项目名**，去重排序。只读，待办库未初始化也能调（此时只回 Hermes 项目）。
+
+```bash
+curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>" \
+  "http://127.0.0.1:9119/api/plugins/user-todo/projects"
+```
+
+```json
+{"ok": true, "projects": ["hermes-android", "hermes_plugins"]}
 ```
 
 ### `GET /items`
@@ -127,16 +140,17 @@ curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>" "http://127.0.0.1
 
 ```bash
 curl -s -X POST -H "X-Hermes-Session-Token: <dashboard-session-token>" -H 'Content-Type: application/json' \
-  -d '{"title":"给我一份生产库只读账号","priority":"high","kind":"action","due_at":"2026-12-01"}' \
+  -d '{"title":"给我一份生产库只读账号","priority":"high","kind":"action","due_at":"2026-12-01","project":"hermes_plugins"}' \
   "http://127.0.0.1:9119/api/plugins/user-todo/items"
 ```
 
 ```json
-{"ok": true, "item": {"id": 13, "title": "给我一份生产库只读账号", "status": "open", "source": "user"}}
+{"ok": true, "item": {"id": 13, "title": "给我一份生产库只读账号", "status": "open", "source": "user", "project": "hermes_plugins"}}
 ```
 
-必填只有 `title`；`detail` / `priority` / `kind` / `due_at` 可选。`due_at` 收 `"2026-12-01"` 这类 ISO 字符串或 epoch 秒。
-错误：`400`（空标题、超长、枚举非法、日期不可解析）。
+必填只有 `title`；`detail` / `priority` / `kind` / `due_at` / `project` 可选。`due_at` 收 `"2026-12-01"` 这类 ISO 字符串或 epoch 秒；
+`project` 去首尾空格、最长 64 字（超出截断），留空=无项目 —— 选项从 `GET /projects` 取。
+错误：`400`（空标题、超长、枚举非法、日期不可解析、`project` 非字符串）。
 
 ### `PATCH /items/{item_id}`
 
