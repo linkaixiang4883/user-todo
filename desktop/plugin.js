@@ -5,7 +5,7 @@
  * 语义：状态机见仓库 AGENTS.md §8；不做乐观更新，写完 invalidate 重拉。
  * 样式：只用桌面主题变量（--ui-*），不硬编码颜色、不设背景。
  */
-import { queryClient, useQuery } from '@hermes/plugin-sdk'
+import { queryClient, useQuery, host, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA } from '@hermes/plugin-sdk'
 import { useRef, useState, useEffect } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
@@ -157,13 +157,19 @@ function Pane() {
       setEditing(null)
       return
     }
-    setEditing(it.id)
-    setDraft({
-      title: it.title || '',
-      detail: it.detail || '',
-      priority: it.priority || 'normal',
-      kind: it.kind || 'action',
-      due: it.due_at ? fmtDate(it.due_at) : ''
+    // 列表只回摘要：打开编辑器前先取全文，避免把截断文本当全文写回
+    rest('/items/' + it.id).then((d) => {
+      const full = (d && d.item) || {}
+      setEditing(it.id)
+      setDraft({
+        title: full.title || it.title || '',
+        detail: full.detail || '',
+        priority: full.priority || it.priority || 'normal',
+        kind: full.kind || it.kind || 'action',
+        due: (full.due_at || it.due_at) ? fmtDate(full.due_at || it.due_at) : ''
+      })
+    }).catch((e) => {
+      setErr('读取详情失败：' + String((e && e.message) || e))
     })
   }
 
@@ -231,8 +237,9 @@ function Pane() {
               onClick: () => startEdit(it),
               children: it.title
             }),
-            it.detail
-              ? jsx('div', { title: it.detail, style: styles.detail, children: it.detail })
+            (it.detail_excerpt || it.detail)
+              ? jsx('div', { title: it.detail_excerpt || it.detail, style: styles.detail,
+                             children: it.detail_excerpt || it.detail })
               : null,
             jsxs('div', {
               style: styles.meta,
@@ -428,16 +435,69 @@ function Pane() {
   })
 }
 
+// 侧栏「待办」的路由目标：不是渲染全页，而是把右侧「待办」标签唤到前台，
+// 然后回到原来的会话。侧栏导航只能指向路由（sidebar/index.tsx:427），
+// 这是唯一能做到「点侧栏 → 出现待办标签」的路径。
+const PANE_ID = 'user-todo:user-todo-pane'
+
+function openTodoPane() {
+  if (host && typeof host.revealPane === 'function') {
+    host.revealPane(PANE_ID)
+    return true
+  }
+  return false
+}
+
+function TodoRoute() {
+  const canReveal = !!(host && typeof host.revealPane === 'function')
+  useEffect(() => {
+    if (!canReveal) return
+    openTodoPane()
+    const atom = host.state && host.state.focusedStoredSessionId
+    const sid = atom && typeof atom.get === 'function' ? String(atom.get() || '') : ''
+    host.navigate(sid ? '/' + encodeURIComponent(sid) : '/')
+  }, [])
+  // 老桌面没有 revealPane：退化成全页，至少能看能改。
+  if (canReveal) return null
+  return jsx('div', {
+    style: { height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column',
+             padding: '14px 18px 10px', boxSizing: 'border-box' }
+  }, jsx(Pane, {}))
+}
+
 export default {
   id: ID,
   name: '用户待办',
   register(ctx) {
     rest = (path, opts) => ctx.rest(path, opts)
+    // 侧栏「待办」/ ⌘K：把右侧「待办」面板唤到前台（路由只做中转，不渲染全页）。
+    ctx.register({
+      id: 'user-todo-page',
+      area: ROUTES_AREA,
+      data: { path: '/user-todo' },
+      render: () => jsx(TodoRoute, {})
+    })
+    ctx.register({
+      id: 'user-todo-nav',
+      area: SIDEBAR_NAV_AREA,
+      order: 70,
+      data: { path: '/user-todo', label: '待办', codicon: 'checklist' }
+    })
+    ctx.register({
+      id: 'user-todo-open',
+      area: PALETTE_AREA,
+      data: {
+        id: 'user-todo.open', label: '打开待办', keywords: ['todo', '待办', '任务'],
+        run: () => { if (!openTodoPane()) host.navigate('/user-todo') }
+      }
+    })
+    // 停靠面板仍然保留（聊天时一眼可见），但不给 ✕：
+    // 单 pane 插件关闭 = 停用整个插件，去掉关闭手势是唯一不会误停用的做法。
     ctx.register({
       id: 'user-todo-pane',
       area: 'panes',
       title: '待办',
-      data: { placement: 'right', width: '340px' },
+      data: { placement: 'right', width: '340px', uncloseable: true },
       render: () => jsx(Pane, {})
     })
   }

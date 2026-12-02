@@ -267,6 +267,24 @@ check("⑱ 空 cwd 原样返回空", core.session_cwd(st, "s2") == "")
 check("⑱ 会话不存在 → 空", core.session_cwd(st, "nope") == "")
 check("⑱ state.db 不存在 → 空", core.session_cwd(TMP / "no-such.db", "s1") == "")
 
+# ⑱b session_workspace：cwd + git_repo_root（桌面用同一对字段）
+ws = core.session_workspace(st, "s1")
+check("⑱b 老库无 git_repo_root 列也能读", ws == {"cwd": "/repo/hermes_plugins", "git_repo_root": ""}, ws)
+st2 = TMP / "state_git.db"
+_c2 = sqlite3.connect(str(st2))
+_c2.executescript("CREATE TABLE sessions (id TEXT PRIMARY KEY, cwd TEXT, git_repo_root TEXT);")
+_c2.execute("INSERT INTO sessions VALUES ('g1','D:/repo/proj/src','D:/repo/proj')")
+_c2.commit(); _c2.close()
+ws2 = core.session_workspace(st2, "g1")
+check("⑱b 读到 cwd 与 git_repo_root", ws2 == {"cwd": "D:/repo/proj/src", "git_repo_root": "D:/repo/proj"}, ws2)
+check("⑱b 会话不存在 → 全空", core.session_workspace(st2, "nope") == {"cwd": "", "git_repo_root": ""})
+
+# ⑱c project_label 接受 repo_root（即使 cwd 自己没有 .git）
+plain_repo = TMP / "repo_from_root"
+(plain_repo / "sub").mkdir(parents=True)
+check("⑱c repo_root 作为第二锚点", core.project_label(str(plain_repo / "sub"), str(plain_repo)) == "repo_from_root",
+      core.project_label(str(plain_repo / "sub"), str(plain_repo)))
+
 
 def _use_db(path):
     """临时把默认库指到 path（add_item/injection_items 都读 env）。"""
@@ -298,20 +316,17 @@ try:
 finally:
     _restore_db(saved)
 titles = [it["title"] for it in data["items"]]
-check("⑲ 本会话条目在最前（即便低优）", titles[0] == "会话内低优", titles)
-check("⑲ 本项目条目命中", "项目内高优" in titles, titles)
-check("⑲ 无项目条目命中", "用户自建" in titles, titles)
-check("⑲ 其他项目被排除", "别的项目" not in titles, titles)
-check("⑲ counts 按桶统计（含 other）",
-      data["counts"] == {"session": 1, "project": 1, "unassigned": 1, "open": 4, "other": 1},
-      data["counts"])
+check("⑲ 只注入本项目，且高优在前", titles == ["项目内高优", "会话内低优"], titles)
+check("⑲ 无项目/别的项目都不注入", "用户自建" not in titles and "别的项目" not in titles, titles)
+check("⑲ counts 只统计本项目", data["counts"] == {"project": 2, "open": 4}, data["counts"])
+check("⑲ 同项目跨会话也注入", "会话内低优" in titles, titles)
 
-# ⑳ 配额：本项目 ≤5、无项目 ≤3、总计 ≤12
+# ⑳ 上限：只按 max_items 截断（不再分桶配额）
 cap_db = TMP / "cap.db"
 saved = _use_db(cap_db)
 try:
     core.ensure_db()
-    for i in range(8):
+    for i in range(15):
         core.add_item(f"P{i}", source="agent", session_id="X", conversation_id="X",
                       project="projA", cwd="/a")
     for i in range(6):
@@ -319,16 +334,16 @@ try:
     d2 = core.injection_items(session_id="S1", project="projA", path=cap_db)
 finally:
     _restore_db(saved)
-check("⑳ 本项目封顶 5", sum(1 for it in d2["items"] if it["project"] == "projA") == 5,
-      [it["title"] for it in d2["items"]])
-check("⑳ 无项目封顶 3", sum(1 for it in d2["items"] if not it["project"]) == 3)
-check("⑳ 总计封顶 8（5+3）", len(d2["items"]) == 8, len(d2["items"]))
+check("⑳ 全部是 projA（无项目不混入）",
+      all(it["project"] == "projA" for it in d2["items"]), [it["title"] for it in d2["items"]])
+check("⑳ 截断到 12 条", len(d2["items"]) == 12, len(d2["items"]))
 check("⑳ truncated=True", d2["truncated"] is True)
+check("⑳ counts.project=15", d2["counts"]["project"] == 15, d2["counts"])
 
-# ㉑ label 为空 → 只留本会话 + 无项目
+# ㉑ label 为空 → 只取无项目条目
 d3 = core.injection_items(session_id="S1", project="", path=inj_db)
 t3 = [it["title"] for it in d3["items"]]
-check("㉑ label 空时不按项目取", "项目内高优" not in t3 and "用户自建" in t3, t3)
+check("㉑ label 空时只取无项目", t3 == ["用户自建"], t3)
 
 # ㉒ 库未就绪 → 空结果，且不产生副作用
 missing = TMP / "not-ready.db"
@@ -351,6 +366,84 @@ check("㉓ 非字符串 project → ValueError", raised)
 opts = core.list_project_options()
 check("㉓ 下拉选项含显式项目", "研发中台" in opts, opts[:6])
 check("㉓ 下拉选项去重且有序", opts == sorted(set(opts)), opts[:6])
+
+# ㉔ project 推导：cwd 是子目录时按 .git 根兜底（不跑 git 子进程）
+gitdir = TMP / "git_proj"
+(gitdir / ".git").mkdir(parents=True, exist_ok=True)
+deep = gitdir / "src" / "deep"
+deep.mkdir(parents=True, exist_ok=True)
+check("㉔ 子目录按 .git 根目录名归项目", core.project_label(str(deep)) == "git_proj",
+      core.project_label(str(deep)))
+
+wt = TMP / "worktree_proj"
+wt.mkdir()
+(wt / ".git").write_text("gitdir: /elsewhere/.git/worktrees/x", encoding="utf-8")
+(wt / "a").mkdir()
+check("㉔ .git 文件（worktree/submodule）也识别", core.project_label(str(wt / "a")) == "worktree_proj",
+      core.project_label(str(wt / "a")))
+
+plain = TMP / "plain_parent" / "plain_sub"
+plain.mkdir(parents=True)
+check("㉔ 非 git 子目录仍按 cwd 末段", core.project_label(str(plain)) == "plain_sub",
+      core.project_label(str(plain)))
+check("㉔ 空 cwd 返回空", core.project_label("") == "")
+
+# ㉖ 老库升级：_schema_ok 为真时也要补建索引（否则老用户永远没有新索引）
+idx_db = TMP / "idx_upgrade.db"
+core.ensure_db(idx_db)
+_ci = sqlite3.connect(str(idx_db))
+for _name in ("idx_items_status", "idx_items_session", "idx_items_status_updated",
+              "idx_items_project_status"):
+    _ci.execute(f"DROP INDEX IF EXISTS {_name}")
+_ci.commit(); _ci.close()
+core.ensure_db(idx_db)
+_ci = sqlite3.connect(str(idx_db))
+_idx_names = {row[1] for row in _ci.execute("PRAGMA index_list(items)")}
+_ci.close()
+check("㉖ 老库升级补建新索引",
+      {"idx_items_status_updated", "idx_items_project_status"} <= _idx_names, _idx_names)
+
+# ㉕ 开发期 oracle：官方 hermes_cli.projects_db.project_for_path 与 _project_hit 对账
+#    插件运行时不 import 它（不在 Public plugin API 里）；这里用动态 import，
+#    只为了让「上游改了匹配语义」在升级跑测试时先红，而不是等线上标签错。
+import importlib
+_projects_db = importlib.import_module("hermes_cli.projects_db")
+fix = TMP / "projfix"
+fix.mkdir(exist_ok=True)
+fix_db = fix / "projects.db"
+_cf = sqlite3.connect(str(fix_db))
+_cf.row_factory = sqlite3.Row
+_cf.executescript("""
+CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT, name TEXT, description TEXT,
+  icon TEXT, color TEXT, board_slug TEXT, primary_path TEXT, created_at REAL, archived INTEGER DEFAULT 0);
+CREATE TABLE project_folders (project_id TEXT, path TEXT, label TEXT, is_primary INTEGER, added_at REAL);
+""")
+PROJ_A = "D:/work/a".replace("/", os.sep)
+PROJ_B = "D:/work/a/nested".replace("/", os.sep)
+PROJ_OLD = "D:/work/a/old".replace("/", os.sep)
+_cf.execute("INSERT INTO projects(id,slug,name,primary_path,archived) VALUES(?,?,?,?,?)",
+            ('p1', 'a', 'ProjA', PROJ_A, 0))
+_cf.execute("INSERT INTO projects(id,slug,name,primary_path,archived) VALUES(?,?,?,?,?)",
+            ('p2', 'b', 'ProjB', PROJ_B, 0))
+_cf.execute("INSERT INTO projects(id,slug,name,primary_path,archived) VALUES(?,?,?,?,?)",
+            ('p3', 'c', 'Archived', PROJ_OLD, 1))
+_cf.execute("INSERT INTO project_folders VALUES(?,?,?,?,?)", ('p1', PROJ_A, None, 1, 0))
+_cf.execute("INSERT INTO project_folders VALUES(?,?,?,?,?)", ('p2', PROJ_B, None, 1, 0))
+_cf.execute("INSERT INTO project_folders VALUES(?,?,?,?,?)", ('p3', PROJ_OLD, None, 1, 0))
+_cf.commit()
+import hermes_constants as _hc
+_saved_get_home = _hc.get_hermes_home
+_hc.get_hermes_home = lambda: fix
+try:
+    for _path in ("D:/work/a", "D:/work/a/src", "D:/work/a/nested", "D:/work/a/nested/deep",
+                  "D:/work/a/old", "D:/work/other"):
+        _mine, _ = core._project_hit(_path)
+        _official = _projects_db.project_for_path(_cf, _path)
+        _want = _official.name if _official else ""
+        check(f"㉕ 与官方一致 {_path}", _mine == _want, (_mine, _want))
+finally:
+    _hc.get_hermes_home = _saved_get_home
+    _cf.close()
 
 print()
 print("FAILED: none" if not failures else "FAILED: " + ", ".join(failures))

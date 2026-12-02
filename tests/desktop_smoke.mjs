@@ -31,6 +31,14 @@ writeModule('@hermes/plugin-sdk/index.js', `
 export const invalidates = [];
 export const queryClient = { invalidateQueries: async (arg) => { invalidates.push(arg); } };
 export const queries = [];
+export const ROUTES_AREA = 'routes';
+export const SIDEBAR_NAV_AREA = 'sidebar.nav';
+export const PALETTE_AREA = 'palette';
+export const host = {
+  navigate: (p) => { globalThis.__nav = p; },
+  revealPane: (id) => { globalThis.__revealed = id; },
+  state: { focusedStoredSessionId: { get: () => 's1' } }
+};
 const LIST = { items: [
   { id: 7, title: '等你确认发布', detail: 'dev 已 squash 成 1 个提交', status: 'open',
     priority: 'high', kind: 'decision', due_at: 1796112000, source: 'agent',
@@ -111,17 +119,47 @@ const ctx = {
   rest: async (p, opts) => {
     restCalls.push({ path: p, method: (opts && opts.method) || 'GET', body: opts && opts.body });
     if (p === '/projects') return { projects: ['hermes_plugins', 'hermes-android'], ok: true };
+    const one = String(p).match(/^\/items\/(\d+)$/);
+    if (one) {
+      return { ok: true, item: {
+        id: Number(one[1]), title: '等你确认发布', detail: '完整正文（列表只回摘要）',
+        status: 'open', priority: 'high', kind: 'decision', due_at: 1796112000, project: 'hermes_plugins'
+      } };
+    }
     return {};
   },
   register: (contrib) => { registered.push(contrib); return () => {}; }
 };
 mod.default.register(ctx);
 
-check('④ 注册了 1 个贡献', registered.length === 1, registered.length);
-const pane = registered[0] || {};
+check('④ 注册了 4 个贡献', registered.length === 4, registered.length);
+const pane = registered.find((c) => c.area === 'panes') || {};
+const pageC = registered.find((c) => c.area === 'routes') || {};
+const navC = registered.find((c) => c.area === 'sidebar.nav') || {};
+const palC = registered.find((c) => c.area === 'palette') || {};
+check('④a 路由页 /user-todo', !!(pageC.data && pageC.data.path === '/user-todo' && typeof pageC.render === 'function'), JSON.stringify(pageC.data));
+check('④b 侧栏「待办」指到同一路由', !!(navC.data && navC.data.path === '/user-todo' && navC.data.label === '待办' && navC.data.codicon === 'checklist'), JSON.stringify(navC.data));
+check('④c ⌘K 命令存在', !!(palC.data && typeof palC.data.run === 'function'));
+const navBefore = globalThis.__nav;
+try { palC.data.run(); } catch (e) { /* 命令失败单独断言 */ }
+check('④c2 命令唤出待办面板', globalThis.__revealed === 'user-todo:user-todo-pane', String(globalThis.__revealed));
+check('④c3 命令不离开当前视图', globalThis.__nav === navBefore, String(globalThis.__nav));
+check('④d 面板不可关闭（单 pane 关闭=停用插件）', !!(pane.data && pane.data.uncloseable === true), JSON.stringify(pane.data));
 check('⑤ area = panes', pane.area === 'panes', pane.area);
 check('⑥ placement = right', !!(pane.data && pane.data.placement === 'right'), JSON.stringify(pane.data));
 check('⑦ 有 render', typeof pane.render === 'function');
+
+// 侧栏路由：只做中转 —— effect 里 revealPane，然后回到当前会话（不渲染全页）
+{
+  const reactR = await import(pathToFileURL(path.join(root, 'node_modules', 'react', 'index.js')).href);
+  reactR.__reset();
+  let rt = pageC.render();
+  if (rt && typeof rt.type === 'function') rt = rt.type(rt.props);
+  reactR.__flushEffects();
+  check('⑦a 路由唤出待办面板', globalThis.__revealed === 'user-todo:user-todo-pane', String(globalThis.__revealed));
+  check('⑦b 唤出后回到当前会话', globalThis.__nav === '/s1', String(globalThis.__nav));
+  check('⑦c 路由本身不渲染全页', rt === null, String(rt));
+}
 
 // ---------------------------------------------------------------- 渲染一次（含数据行）
 let tree = null;
@@ -186,6 +224,21 @@ check('⑬ 渲染出项目 / 会话 / 标记',
 check('⑭ 阅读态就有可见操作入口',
   byAct('edit').length === 1 && byAct('archive').length === 1 && byAct('delete').length === 1,
   `edit=${byAct('edit').length} archive=${byAct('archive').length} delete=${byAct('delete').length}`);
+
+// ⑭b 列表只回摘要：编辑器打开前先 GET 全文
+const editBtn0 = byAct('edit')[0];
+if (editBtn0) editBtn0.props.onClick();
+await tick();
+rerender();
+check('⑭b 编辑前 GET /items/7 取全文',
+  restCalls.some((c) => c.method === 'GET' && c.path === '/items/7'),
+  JSON.stringify(restCalls.map((c) => c.method + ' ' + c.path)));
+const detailBox = all().find((n) => n.type === 'textarea' && n.props.value === '完整正文（列表只回摘要）');
+check('⑭b 编辑器用全文而非摘要', !!detailBox);
+const editBtn1 = byAct('edit')[0];
+if (editBtn1) editBtn1.props.onClick();   // 关掉编辑器，后面继续测状态流转
+await tick();
+rerender();
 
 // ---------------------------------------------------------------- 交互 → 请求
 const toggle = byAct('toggle')[0];

@@ -115,8 +115,10 @@ curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>" \
 
 ### `GET /items`
 
-列出待办。参数：`status`（`open`｜`done`｜`archived`｜`all`，默认 `open`）、`project`、`q`（标题/详情模糊匹配）、
+列出待办。参数：`status`（`open`｜`done`｜`archived`｜`all`，默认 `open`）、`project`（不传=全部；传空串=无项目）、`q`（标题/详情模糊匹配）、
 `limit`（1–500，默认 200）、`offset`（≥0）。
+
+**列表是摘要视图**：每行只回 `detail_excerpt`（≤200 字）+ `detail_len`，**不含全文 `detail`**；要全文用 `GET /items/{id}`。列表也不再返回 `projects` 聚合（用 `GET /projects`）。
 
 ```bash
 curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>" "http://127.0.0.1:9119/api/plugins/user-todo/items?status=open&limit=50"
@@ -126,13 +128,24 @@ curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>" "http://127.0.0.1
 {"items": [{"id": 12, "title": "等你确认 dev 合并到 main", "status": "open", "priority": "high",
             "kind": "decision", "due_at": null, "source": "agent",
             "session_id": "20261128_165729_a1b2c3", "conversation_id": "20261120_090000_d4e5f6",
+            "detail_excerpt": "dev 已 squash 成 1 个提交，你点头后我推 main", "detail_len": 45,
             "project": "hermes_plugins", "cwd": "/repo/hermes_plugins",
             "created_at": 1796110000, "updated_at": 1796110000, "done_at": null, "archived_at": null,
             "session_title": "重写 README 并统一 CHANGELOG", "session_title_via": "self"}],
- "counts": {"open": 3, "done": 1, "archived": 0, "total": 4}, "total": 3, "projects": ["hermes_plugins"]}
+ "counts": {"open": 3, "done": 1, "archived": 0, "total": 4}, "total": 3}
 ```
 
 错误：`400`（`limit`/`offset`/`status` 越界）。
+
+### `GET /items/{item_id}`
+
+读单条**全文**（列表只有 `detail_excerpt`；仪表盘/桌面打开编辑器前先调它，避免把摘要写回）。
+
+```bash
+curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>"   http://127.0.0.1:9119/api/plugins/user-todo/items/12
+```
+
+返回 `{"ok": true, "item": {…完整 Item，含 detail…}}`；不存在 → `404`，库不可用 → `503`。
 
 ### `POST /items`
 

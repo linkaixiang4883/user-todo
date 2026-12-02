@@ -4,13 +4,43 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
+### Changed
+
+- **列表改为摘要视图（REST 契约变更）**：`GET /items` 每行不再带全文 `detail`，改为 `detail_excerpt`（≤200 字）+ `detail_len`；全文用 `GET /items/{id}`。仪表盘/桌面编辑器打开前先取全文，避免把截断文本写回。列表也不再返回 `projects` 聚合（用 `GET /projects`）。
+- **查询收敛**：列表去掉 `DISTINCT project` 那次查询；新增 `(status, updated_at DESC)` 与 `(project, status)` 索引。
+
+- **`list` 默认按项目**：`user_todo list` 默认只列当前会话所属项目（未识别项目时取 `project=''`），`scope="all"` 才跨项目；返回的 `counts` 与 `total` 同 scope。
+- **项目匹配加开发期 oracle**：`tests/test_todo_core.py` 用临时 `projects.db` 把 `_project_hit` 与官方 `hermes_cli.projects_db.project_for_path` 对账（6 组路径）；上游改匹配语义时升级跑测试先红。运行时不 import 私有模块。
+- **项目推导与桌面同源**：改用会话行的 `cwd` + `git_repo_root` 两个锚点做 `projects.db` 最长前缀匹配（更长文件夹胜出；`git_repo_root` 是 common root，折叠 worktree），都未命中才走 `.git` 根兜底；不再只看 cwd、也不再误用子目录末段。
+- **系统提示注入只看本项目**：快照从「本会话 / 本项目 / 无项目 / 其他项目」分桶改为只取当前项目的 open 条目（priority→created 升序，最多 12 条），注入头改为「本项目 N 条」。
+
+### Fixed
+
+- **补上 `GET /items/{item_id}`**：列表改摘要后，两个编辑入口需要它取全文；此前路由缺失导致编辑报 405。契约（openapi/API.md/测试）同步。
+- **老库升级补索引**：`ensure_db` 在 `_schema_ok` 为真时也执行幂等索引 DDL，否则老用户永远拿不到 `(status, updated_at)` / `(project, status)` 索引。
+- **写回包 `detail_len`**：改为全文长度（之前误用截断后的长度，add/update 500 字会返回 201）。
+- **文档**：`uncloseable` 的副作用（所在 zone 不再显示最小化手柄，用标题栏右侧栏开关/⌘J 收起）写进说明；trace 示例补 `project=` 字段。
+
+### Added
+
+- **侧栏「待办」/ ⌘K 唤出面板**：`ROUTES_AREA` 注册 `/user-todo`（仅做中转：`host.revealPane('user-todo:user-todo-pane')` 后回到当前会话），`SIDEBAR_NAV_AREA` 加「待办」（codicon `checklist`，order 70），`PALETTE_AREA` 加「打开待办」。老桌面没有 `revealPane` 时退化为全页。
+
+### Changed
+
+- 右侧停靠面板改为 `uncloseable`（无 ✕ / 无 Close）：单 pane 插件关闭 = 停用整个插件，去掉关闭手势避免误点；想隐藏用标题栏右侧栏开关（⌘J）。
+
 ## [0.3.1] - 2026-11-30
 
 ### Changed
 
 - **系统提示小节加固**（基于一次真实漏记）：明确「我自己提出的发布/合并/删除/选型/改配置同样是 decision，先 add 再问」；回复里出现「要不要/是否/你决定」且影响仓库/线上/数据时，必须先有对应 open decision 的 #id；「要不要重启/下一步」类回答前也要先 list。
 
-## [0.3.0] - 2026-11-30
+## [0.3.0] - 未发布
+
+> 该版本号从未单独发布；内容随 [0.3.1] 一起发布（2026-11-30）。此条保留只为解释版本号跳号，不代表一次发布。
+
 
 ### Added
 

@@ -49,9 +49,16 @@ CREATE TABLE IF NOT EXISTS items (
     done_at         REAL,
     archived_at     REAL
 );
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+"""
+
+# 索引单独一份：全新库建表后执行；**老库**在 ensure_db 的早退分支也要补建
+# （_schema_ok 只校验列/版本，不校验索引，否则升级后新索引永远不存在）。
+_INDEX_DDL = """
 CREATE INDEX IF NOT EXISTS idx_items_status  ON items(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_items_session ON items(session_id);
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE INDEX IF NOT EXISTS idx_items_status_updated ON items(status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_items_project_status ON items(project, status);
 """
 
 _INIT_LOCK = threading.Lock()
@@ -132,6 +139,38 @@ def session_cwd(state_db: Optional[Path] = None, session_id: str = "") -> str:
         return str((row["cwd"] if row else "") or "").strip()
     except sqlite3.Error:
         return ""
+    finally:
+        conn.close()
+
+
+def session_workspace(state_db: Optional[Path] = None,
+                      session_id: str = "") -> Dict[str, str]:
+    """会话行里的 cwd + git_repo_root（桌面/REST 用的是同一对字段）。
+
+    老库没有 ``git_repo_root`` 列时自动退回只读 cwd；任何异常都返回空串。
+    """
+    sid = str(session_id or "").strip()
+    state = Path(state_db or default_state_db())
+    if not sid or not state.is_file():
+        return {"cwd": "", "git_repo_root": ""}
+    try:
+        conn = sqlite3.connect(_uri(state, True), uri=True, timeout=1.0)
+        conn.row_factory = sqlite3.Row
+    except sqlite3.Error:
+        return {"cwd": "", "git_repo_root": ""}
+    try:
+        try:
+            row = conn.execute(
+                "SELECT cwd, git_repo_root FROM sessions WHERE id=?", (sid,)).fetchone()
+        except sqlite3.OperationalError:      # 老库没有 git_repo_root 列
+            row = conn.execute("SELECT cwd FROM sessions WHERE id=?", (sid,)).fetchone()
+        if not row:
+            return {"cwd": "", "git_repo_root": ""}
+        keys = row.keys()
+        return {"cwd": str(row["cwd"] or "").strip(),
+                "git_repo_root": str(row["git_repo_root"] or "").strip() if "git_repo_root" in keys else ""}
+    except sqlite3.Error:
+        return {"cwd": "", "git_repo_root": ""}
     finally:
         conn.close()
 
@@ -244,10 +283,20 @@ def _stored_version(p: Path) -> str:
         return ""
 
 
+def _ensure_indexes(p: Path) -> None:
+    """幂等补索引；失败不阻塞（索引只影响查询计划，不影响正确性）。"""
+    try:
+        with connect(p) as conn:
+            conn.executescript(_INDEX_DDL)
+    except sqlite3.Error:
+        pass
+
+
 def ensure_db(path: Optional[Path] = None) -> Path:
     p = Path(path or db_path())
     with _INIT_LOCK:
         if _schema_ok(p):
+            _ensure_indexes(p)      # 老库升级：列/版本没变不代表索引已建
             return p
         stored = _stored_version(p) if p.is_file() else ""
         if stored.isdigit() and stored.isascii() and int(stored) > int(SCHEMA_VERSION):
@@ -262,7 +311,7 @@ def ensure_db(path: Optional[Path] = None) -> Path:
             _enable_wal(conn)
             if _table_columns(conn, "items"):
                 _migrate(conn)          # 老库先补列，否则下面的 CREATE INDEX 会因缺列失败
-            conn.executescript(_SCHEMA)
+            conn.executescript(_SCHEMA + _INDEX_DDL)
             conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('app', ?)", (PLUGIN,))
             conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('schema_version', ?)",
                          (SCHEMA_VERSION,))
@@ -342,13 +391,13 @@ def _like_escape(text: Any) -> str:
 
 
 # ---------------------------------------------------------------- 项目标签
-def _project_from_projects_db(cwd: str) -> str:
-    """只读探测 projects.db（内部 schema，防御式；失败一律返回空）。"""
+def _project_hit(target_path: str) -> tuple[str, int]:
+    """projects.db 最长前缀命中的 (项目名, 文件夹长度)；未命中返回 ("", -1)。"""
     try:
         from hermes_constants import get_hermes_home
         p = get_hermes_home() / "projects.db"
         if not p.is_file():
-            return ""
+            return "", -1
         conn = sqlite3.connect(_uri(p, True), uri=True, timeout=1.0)
         try:
             rows = conn.execute(
@@ -358,26 +407,75 @@ def _project_from_projects_db(cwd: str) -> str:
         finally:
             conn.close()
     except Exception:
-        return ""
-    target = str(cwd).replace("\\", "/").rstrip("/").lower()
+        return "", -1
+    target = str(target_path or "").replace("\\", "/").rstrip("/").lower()
     if not target:
-        return ""
+        return "", -1
     best, best_len = "", -1
     for name, path in rows:
         base = str(path or "").replace("\\", "/").rstrip("/").lower()
         if base and (target == base or target.startswith(base + "/")) and len(base) > best_len:
             best, best_len = str(name or ""), len(base)
-    return best
+    return best, best_len
 
 
-def project_label(cwd: str) -> str:
-    cwd = str(cwd or "").strip()
-    if not cwd:
+def _project_from_projects_db(cwd: str) -> str:
+    """只读探测 projects.db（内部 schema，防御式；失败一律返回空）。"""
+    return _project_hit(cwd)[0]
+
+
+def _git_root(path: str, max_up: int = 16) -> str:
+    """向上找 `.git`（目录，或 worktree/submodule 的 `.git` 文件）所在的根目录。
+
+    纯文件系统探测，不跑 git 子进程（prompt 渲染路径上不能有重 IO）。
+    找不到返回空串；最多上溯 16 层，遇权限错误立即停。
+    """
+    try:
+        p = Path(str(path or "")).expanduser()
+    except Exception:
         return ""
-    name = _project_from_projects_db(cwd)
-    if name:
-        return name
-    base = cwd.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    if not p.is_absolute():
+        return ""
+    for _ in range(max_up):
+        try:
+            if (p / ".git").exists():
+                return str(p)
+        except OSError:
+            return ""
+        parent = p.parent
+        if parent == p:
+            break
+        p = parent
+    return ""
+
+
+def project_label(cwd: str, repo_root: str = "") -> str:
+    """项目名：与 Hermes 桌面同一来源 —— 会话的 cwd + git_repo_root。
+
+    1. 两个锚点分别做 projects.db 最长前缀匹配，**更长的文件夹胜出**（cwd 先试，平手保持 cwd）；
+    2. 都没命中时，用 git_repo_root（桌面已探好的 `--git-common-dir` 根，能折叠 worktree）；
+       没有就用 cwd 向上找 `.git` 根；
+    3. 仍无则用根的目录名（不是 cwd 末段）。
+    """
+    cwd = str(cwd or "").strip()
+    repo = str(repo_root or "").strip()
+    candidates = [c for c in dict.fromkeys((cwd, repo)) if c]
+    if not candidates:
+        return ""
+    best, best_len = "", -1
+    for cand in candidates:
+        name, length = _project_hit(cand)
+        if length > best_len:
+            best, best_len = name, length
+    if best:
+        return best
+    root = repo or _git_root(cwd)
+    if root and root != cwd:
+        name = _project_from_projects_db(root)
+        if name:
+            return name
+    base_src = root or cwd
+    base = base_src.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
     return base if base and len(base) <= 64 else ""
 
 
@@ -518,71 +616,54 @@ def _counts_from(rows: Iterable[Any]) -> Dict[str, int]:
     return out
 
 
-_INJECT_SCOPE_CAPS = {"session": 12, "project": 5, "unassigned": 3}
-_PRIORITY_ORDER = {"high": 0, "normal": 1, "low": 2}
-
-
 def injection_items(*, session_id: str = "", project: str = "", max_items: int = 12,
                     scope_caps: Optional[Mapping[str, int]] = None,
                     path: Optional[Path] = None) -> Dict[str, Any]:
-    """系统提示注入用：open 条目按「本会话 → 本项目 → 无项目」分桶取，**只读、不建库**。
+    """系统提示注入用：**只取当前项目的 open 条目**（`project=''` = 无项目）。
 
-    返回 ``{"items": [...], "counts": {"session","project","unassigned","open"}, "truncated": bool}``。
-    排序：桶内 high→normal→low，再按 created_at 升序（最久的先提醒）。
+    返回 ``{"items": [...], "counts": {"project", "open"}, "truncated": bool}``。
+    排序：high→normal→low，再按 created_at 升序（最久的先提醒）。
+    `session_id` 保留仅为兼容旧调用，不再参与取数（跨会话只看项目）。
     """
-    empty = {"items": [], "counts": {"session": 0, "project": 0, "unassigned": 0, "open": 0},
+    empty = {"items": [], "counts": {"project": 0, "open": 0},
              "truncated": False, "available": False}
     target = Path(path or db_path())
     if not _schema_ok(target):
         return empty          # 未就绪：不 ensure_db（prompt 构建期不许有副作用）
-    sid = str(session_id or "").strip()
     label = str(project or "").strip()
     try:
         with connect(target, readonly=True) as conn:
             rows = conn.execute(
-                "SELECT * FROM items WHERE status='open' ORDER BY created_at ASC LIMIT 1000"
-            ).fetchall()
+                "SELECT * FROM items WHERE status='open' AND project=? "
+                "ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, "
+                "created_at ASC LIMIT 1000",
+                (label,)).fetchall()
             total_open = int(conn.execute(
                 "SELECT COUNT(*) FROM items WHERE status='open'").fetchone()[0])
     except sqlite3.Error:
         return empty
-    buckets: Dict[str, List[Dict[str, Any]]] = {"session": [], "project": [], "unassigned": []}
-    for r in rows:
-        item = _row(r)
-        if sid and item.get("session_id") == sid:
-            buckets["session"].append(item)
-        elif label and item.get("project") == label:
-            buckets["project"].append(item)
-        elif not str(item.get("project") or ""):
-            buckets["unassigned"].append(item)
-    for bucket in buckets.values():
-        bucket.sort(key=lambda it: (_PRIORITY_ORDER.get(str(it.get("priority")), 1),
-                                    float(it.get("created_at") or 0)))
-    caps = dict(_INJECT_SCOPE_CAPS)
-    caps.update({k: int(v) for k, v in (scope_caps or {}).items() if k in caps})
-    caps["session"] = min(caps["session"], max_items)
-    picked: List[Dict[str, Any]] = []
-    for scope in ("session", "project", "unassigned"):
-        for item in buckets[scope][:caps[scope]]:
-            if len(picked) >= max_items:
-                break
-            tagged = dict(item)
-            tagged["_scope"] = scope          # 渲染层据此标「本会话/本项目/无项目」
-            picked.append(tagged)
-    counts = {scope: len(buckets[scope]) for scope in buckets}
-    counts["open"] = total_open
-    counts["other"] = max(0, total_open - sum(counts[scope] for scope in buckets))
-    return {"items": picked, "counts": counts,
-            "truncated": len(picked) < sum(len(buckets[scope]) for scope in buckets),
+    items = [_row(r) for r in rows]
+    picked = items[:max(0, int(max_items))]
+    for item in picked:
+        item["_scope"] = "project"          # 渲染层统一标签（保留字段，避免下游 KeyError）
+    return {"items": picked,
+            "counts": {"project": len(items), "open": total_open},
+            "truncated": len(items) > len(picked),
             "available": True}
 
 
-def counts(path: Optional[Path] = None) -> Dict[str, int]:
+def counts(path: Optional[Path] = None, project: Optional[str] = None) -> Dict[str, int]:
+    """状态计数。`project=None` = 全部；`project=''` = 无项目；其它 = 精确匹配。"""
     target = Path(path or db_path())
     if not _schema_ok(target):
         return {"open": 0, "done": 0, "archived": 0, "total": 0}
+    clause, params = "", []
+    if project is not None:
+        clause = " WHERE project=?"
+        params = [str(project)]
     with connect(path, readonly=True) as conn:
-        return _counts_from(conn.execute("SELECT status, COUNT(*) FROM items GROUP BY status"))
+        return _counts_from(conn.execute(
+            f"SELECT status, COUNT(*) FROM items{clause} GROUP BY status", params))
 
 
 _ORDER = {
@@ -605,7 +686,7 @@ def list_items(*, status: str = "open", project: Optional[str] = None, q: Option
     if status != "all":
         where.append("status=?")
         params.append(status)
-    if project:
+    if project is not None:          # None=全部；''=无项目；其它=精确匹配
         where.append("project=?")
         params.append(str(project))
     if q:
@@ -620,11 +701,15 @@ def list_items(*, status: str = "open", project: Optional[str] = None, q: Option
         rows = conn.execute(
             f"SELECT * FROM items {clause} ORDER BY {order} LIMIT ? OFFSET ?",
             params + [limit, offset]).fetchall()
-        projects = [r[0] for r in conn.execute(
-            "SELECT DISTINCT project FROM items WHERE project<>'' ORDER BY project")]
         counts_rows = list(conn.execute("SELECT status, COUNT(*) FROM items GROUP BY status"))
-    return {"items": [_row(r) for r in rows], "counts": _counts_from(counts_rows),
-            "total": int(total), "projects": projects}
+    items = []
+    for r in rows:
+        item = _row(r)
+        detail = str(item.pop("detail", "") or "")
+        item["detail_excerpt"] = detail[:200]
+        item["detail_len"] = len(detail)
+        items.append(item)
+    return {"items": items, "counts": _counts_from(counts_rows), "total": int(total)}
 
 
 # ---------------------------------------------------------------- 会话标题

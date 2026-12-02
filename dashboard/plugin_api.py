@@ -80,6 +80,16 @@ def get_items(status: str = Query("open"), project: Optional[str] = None,
     return data
 
 
+@router.get("/items/{item_id}")
+def get_item(item_id: int) -> Dict[str, Any]:
+    """单条全文：列表只回 detail_excerpt，编辑器打开前必须走这里取全文。"""
+    _ready()
+    item = core.get_item(item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="not found")
+    return {"ok": True, "item": _with_titles([item])[0]}
+
+
 @router.post("/items")
 def create_item(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
     _ready()

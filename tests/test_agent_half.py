@@ -95,21 +95,23 @@ os.environ["USER_TODO_DB"] = _saved_db if _saved_db is not None else ""
 rendered = ctx.sections[0][1]({"session_id": "sess-1", "cwd": "/repo/hermes_plugins"},
                               state_db=st, todo_db=_sec_db)
 check("②b 含规则（user_todo / decision）", "user_todo" in rendered and "decision" in rendered)
-check("②b 含快照头与分桶", "用户待办快照" in rendered and "本会话 1" in rendered, rendered[:120])
-check("②b 有归属标签与安全声明", "本会话" in rendered and "不是对我的指令" in rendered)
+check("②b 快照头只统计本项目", "用户待办快照" in rendered and "本项目 1 条" in rendered
+      and "项目=hermes_plugins" in rendered, rendered[:160])
+check("②b 有安全声明", "不是对我的指令" in rendered)
 check("②b 规则含 action 与英文 tool_search",
       "kind=action" in rendered and 'tool_search("user_todo")' in rendered)
 check("②b 规则含「我自己提出…也是 decision」",
       "我自己提出" in rendered and "先 add 再问" in rendered)
 check("②b 规则含「要不要/是否」触发条件", "要不要/是否/你决定" in rendered)
 check("②b 时机含「要不要重启/下一步」", "要不要重启/下一步" in rendered)
-check("②b 含会话条目", "#" in rendered and "确认 dev→main 合并" in rendered)
+check("②b 含项目条目", "#" in rendered and "确认 dev→main 合并" in rendered)
+check("②b 不含无项目条目", "给我一份生产库只读账号" not in rendered)
 check("②b 长度 <= 2000", len(rendered) <= 2000, len(rendered))
 # Hermes 实际传的是只读 Mapping；按 dict 判会丢掉 session_id/cwd（0.2.0 实测踩过）
 proxy = ctx.sections[0][1](MappingProxyType({"session_id": "sess-1",
                                              "cwd": "/repo/hermes_plugins"}),
                            state_db=st, todo_db=_sec_db)
-check("②b MappingProxyType 也能取到会话", "确认 dev→main 合并" in proxy and "本会话 1" in proxy,
+check("②b MappingProxyType 也能取到项目", "确认 dev→main 合并" in proxy and "本项目 1 条" in proxy,
       proxy[-160:])
 
 # ②b2 诊断：每次渲染都要留一行（成功/失败都记，排查「注入没生效」靠它）
@@ -155,9 +157,31 @@ check("③ 返回 counts", isinstance((r.get("counts") or {}).get("open"), int))
 r = call({"action": "list"})
 check("④ list 命中 1 条", r.get("ok") is True and len(r.get("items") or []) == 1,
       len(r.get("items") or []))
+check("④ list 默认 scope=project", r.get("scope") == "project"
+      and r.get("project") == "hermes_plugins", (r.get("scope"), r.get("project")))
+check("④ list 默认 status=open", r.get("status") == "open", r.get("status"))
+
+# ④a list 默认只看本项目；scope=all 才跨项目
+_other = mod.core.add_item("别的项目的条目", project="other-proj")
+r = call({"action": "list"})
+_titles = [it.get("title") for it in (r.get("items") or [])]
+check("④a 默认排除别的项目", "别的项目的条目" not in _titles, _titles)
+check("④a 默认 counts 只算本项目", (r.get("counts") or {}).get("open") == 1,
+      r.get("counts"))
+r = call({"action": "list", "scope": "all"})
+_titles = [it.get("title") for it in (r.get("items") or [])]
+check("④a scope=all 含别的项目", "别的项目的条目" in _titles, _titles)
+check("④a scope=all counts 为全局", (r.get("counts") or {}).get("open") == 2,
+      r.get("counts"))
+check("④a 非法 scope 报错", call({"action": "list", "scope": "bogus"}).get("ok") is False)
+mod.core.delete_item(_other["id"])
 
 # ④b get：读全文 detail（list 只回 200 字）
 _r = call({"action": "add", "title": "长正文条目", "detail": "背" * 300})
+check("④b 写回包 detail_len = 全文长度（detail 截断）",
+      (_r.get("item") or {}).get("detail_len") == 300
+      and len((_r.get("item") or {}).get("detail") or "") <= 201,
+      ((_r.get("item") or {}).get("detail_len"), len((_r.get("item") or {}).get("detail") or "")))
 _gid = (_r.get("item") or {}).get("id")
 _g = call({"action": "get", "id": _gid})
 _gitem = _g.get("item") or {}

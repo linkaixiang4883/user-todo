@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: user-todo plugin API
-  version: 0.3.1
+  version: 0.4.0
   description: >-
     Hermes「用户待办」插件的 REST 契约。挂在 dashboard 的 FastAPI app 上，
     路径前缀 /api/plugins/user-todo，与其它 /api/* 走同一道鉴权门。
@@ -41,6 +41,32 @@ components:
         session_title:   {type: string,  example: "重写 README 并统一 CHANGELOG"}
         session_title_via: {type: string, enum: [self, child, parent, excerpt, ""], example: self,
                             description: "标题取自哪里：自己的 / 压缩子会话 / 父会话 / 首条用户消息摘录（oneshot 等没标题的） / 解析不到（空）"}
+    ItemSummary:
+      type: object
+      description: 列表行；**不含全文 detail**（用 GET /items/{id} 取）
+      required: [id, title, detail_excerpt, detail_len, status, priority, kind, due_at,
+                 source, session_id, conversation_id, project, cwd, created_at, updated_at,
+                 done_at, archived_at, session_title, session_title_via]
+      properties:
+        id:              {type: integer, example: 12}
+        title:           {type: string,  maxLength: 200, example: "等你确认 dev 合并到 main"}
+        detail_excerpt:  {type: string,  maxLength: 200, example: "dev 已 squash 成 1 个提交，你点头后我推 main"}
+        detail_len:      {type: integer, example: 45}
+        status:          {type: string,  enum: [open, done, archived], example: open}
+        priority:        {type: string,  enum: [low, normal, high], example: high}
+        kind:            {type: string,  enum: [action, decision], example: decision}
+        due_at:          {type: [number, "null"], example: null}
+        source:          {type: string,  enum: [agent, user], example: agent}
+        session_id:      {type: string,  example: "20261128_165729_a1b2c3"}
+        conversation_id: {type: string,  example: "20261120_090000_d4e5f6"}
+        project:         {type: string,  example: "hermes_plugins"}
+        cwd:             {type: string,  example: "/repo/hermes_plugins"}
+        created_at:      {type: number,  example: 1796110000}
+        updated_at:      {type: number,  example: 1796110000}
+        done_at:         {type: [number, "null"], example: null}
+        archived_at:     {type: [number, "null"], example: null}
+        session_title:   {type: string,  example: "重写 README 并统一 CHANGELOG"}
+        session_title_via: {type: string, enum: [self, child, parent, excerpt, ""], example: self}
     Counts:
       type: object
       required: [open, done, archived, total]
@@ -51,12 +77,11 @@ components:
         total: {type: integer, example: 4}
     ItemList:
       type: object
-      required: [items, counts, total, projects]
+      required: [items, counts, total]
       properties:
-        items: {type: array, items: {$ref: "#/components/schemas/Item"}}
+        items: {type: array, items: {$ref: "#/components/schemas/ItemSummary"}}
         counts: {$ref: "#/components/schemas/Counts"}
         total: {type: integer, example: 3}
-        projects: {type: array, items: {type: string}, example: [hermes_plugins]}
     ItemCreate:
       type: object
       required: [title]
@@ -135,7 +160,7 @@ paths:
       summary: 列出待办
       parameters:
         - {name: status, in: query, schema: {type: string, enum: [open, done, archived, all]}, description: 默认 open}
-        - {name: project, in: query, schema: {type: string}}
+        - {name: project, in: query, schema: {type: string}, description: 不传=全部；空串=无项目}
         - {name: q, in: query, schema: {type: string}, description: 标题/详情模糊匹配}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500}, description: 默认 200}
         - {name: offset, in: query, schema: {type: integer, minimum: 0}}
@@ -147,7 +172,8 @@ paths:
               schema: {$ref: "#/components/schemas/ItemList"}
               example:
                 items:
-                  - {id: 12, title: "等你确认 dev 合并到 main", detail: "dev 已 squash 成 1 个提交，你点头后我推 main",
+                  - {id: 12, title: "等你确认 dev 合并到 main",
+                     detail_excerpt: "dev 已 squash 成 1 个提交，你点头后我推 main", detail_len: 45,
                      status: open, priority: high, kind: decision, due_at: null, source: agent,
                      session_id: "20261128_165729_a1b2c3", conversation_id: "20261120_090000_d4e5f6",
                      project: hermes_plugins, cwd: "/repo/hermes_plugins", created_at: 1796110000,
@@ -155,7 +181,6 @@ paths:
                      session_title: "重写 README 并统一 CHANGELOG", session_title_via: self}
                 counts: {open: 3, done: 1, archived: 0, total: 4}
                 total: 3
-                projects: [hermes_plugins]
         "400":
           description: 参数越界
           content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
@@ -201,6 +226,26 @@ paths:
   /items/{item_id}:
     parameters:
       - {name: item_id, in: path, required: true, schema: {type: integer}}
+    get:
+      summary: 单条全文（列表只回 detail_excerpt；编辑器打开前走这里）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Item"}
+              example:
+                ok: true
+                item: {id: 13, title: "给我一份生产库只读账号", detail: "背景与验收标准……",
+                       status: open, priority: high, kind: action, due_at: 1796112000,
+                       source: user, session_id: "", conversation_id: "", project: "hermes_plugins",
+                       cwd: "", created_at: 1796112000, updated_at: 1796112000,
+                       done_at: null, archived_at: null, session_title: "", session_title_via: ""}
+        "404": {description: 不存在}
+        "503":
+          description: 本地库不可用（打不开 / 无权限）
+          content: {application/json: {schema: {$ref: "#/components/schemas/Error"},
+                                       example: {detail: "待办库不可用: unable to open database file"}}}
     patch:
       summary: 局部更新（title/detail/priority/kind/due_at/status 任一子集）
       requestBody:

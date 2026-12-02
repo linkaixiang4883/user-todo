@@ -84,7 +84,10 @@ check("③ 每行带 session_title 键", all("session_title" in x for x in rows)
 check("③ counts 正确", data.get("counts") == {"open": 3, "done": 0, "archived": 0, "total": 3},
       data.get("counts"))
 check("③ total 字段", data.get("total") == 3, data.get("total"))
-check("③ REST 新建无项目 → projects 为空", (data.get("projects") or []) == [], data.get("projects"))
+check("③ 列表不再返回 projects 字段", "projects" not in data, list(data))
+check("③ 列表行是摘要（detail_excerpt/detail_len，无 detail）",
+      all("detail_excerpt" in x and "detail_len" in x and "detail" not in x for x in rows),
+      sorted(rows[0]))
 r = client.get("/items", params={"q": "CHANGELOG"})
 check("③ 关键词过滤命中 1", len(r.json().get("items") or []) == 1, r.json().get("total"))
 r = client.get("/items", params={"status": "all"})
@@ -169,15 +172,27 @@ check("⑧ self via", (rows.get(a["id"]) or {}).get("session_title_via") == "sel
 check("⑧ 压缩向下标题", (rows.get(b["id"]) or {}).get("session_title") == "压缩后的标题",
       (rows.get(b["id"]) or {}).get("session_title"))
 check("⑧ 压缩 via=child", (rows.get(b["id"]) or {}).get("session_title_via") == "child")
-check("⑧ projects 汇总含 hermes_plugins",
-      "hermes_plugins" in (r.json().get("projects") or []), r.json().get("projects"))
+check("⑧ 列表仍带会话标题与项目", (rows.get(a["id"]) or {}).get("project") == "hermes_plugins",
+      (rows.get(a["id"]) or {}).get("project"))
 check("⑧ 写入后 initialized=True", client.get("/health").json().get("initialized") is True)
+
+# ⑧b GET 单条：列表只有摘要，编辑器靠它取全文
+r = client.get(f"/items/{a['id']}")
+check("⑧b GET 单条 200", r.status_code == 200, r.status_code)
+check("⑧b 单条带全文 detail", "detail" in (r.json().get("item") or {}))
+long_item = client.post("/items", json={"title": "长正文", "detail": "背" * 300}).json().get("item") or {}
+r = client.get(f"/items/{long_item.get('id')}")
+check("⑧b 单条 detail 未截断", len((r.json().get("item") or {}).get("detail") or "") == 300,
+      len((r.json().get("item") or {}).get("detail") or ""))
+check("⑧b GET 单条 404", client.get("/items/999999").status_code == 404)
 
 # ---------------------------------------------------------------- ⑨ 契约自证
 calls = [
     ("get", "/health", None, 200),
     ("get", "/counts", None, 200),
     ("get", "/items", None, 200),
+    ("get", f"/items/{a['id']}", None, 200),
+    ("get", "/items/999999", None, 404),
     ("get", "/projects", None, 200),
     ("post", "/items", {}, 400),                 # 空 body → title 不能为空
     ("patch", "/items/999999", {"title": "x"}, 404),

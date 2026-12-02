@@ -145,10 +145,10 @@
         h('div', {
           key: 't', onClick: props.onEdit, style: { cursor: 'pointer', fontWeight: it.priority === 'high' ? 600 : 400 }
         }, it.title),
-        it.detail ? h('div', {
-          key: 'd', title: it.detail,
+        (it.detail_excerpt || it.detail) ? h('div', {
+          key: 'd', title: it.detail_excerpt || it.detail,
           style: { color: C.muted, fontSize: '12px', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '420px' }
-        }, it.detail) : null
+        }, it.detail_excerpt || it.detail) : null
       ]),
 
       h('td', { key: 'kind', style: td }, badge(KIND[it.kind] || it.kind, it.kind === 'decision' ? C.warn : null)),
@@ -266,11 +266,17 @@
     }
 
     function startEdit(it) {
-      setEditing(it.id);
-      setDraft({
-        title: it.title || '', detail: it.detail || '',
-        priority: it.priority || 'normal', kind: it.kind || 'action',
-        due_date: it.due_at ? fmtDate(it.due_at) : ''
+      // 列表只回摘要：打开编辑器前先取全文，避免把截断文本当全文写回
+      fetchJSON(API + '/items/' + it.id).then(function (d) {
+        var full = (d && d.item) || {};
+        setEditing(it.id);
+        setDraft({
+          title: full.title || it.title || '', detail: full.detail || '',
+          priority: full.priority || it.priority || 'normal', kind: full.kind || it.kind || 'action',
+          due_date: (full.due_at || it.due_at) ? fmtDate(full.due_at || it.due_at) : ''
+        });
+      }).catch(function (e) {
+        setErr('读取详情失败：' + String((e && e.message) || e));
       });
     }
 

@@ -85,9 +85,15 @@ function listOf(status, q) {
   if (status !== 'all') rows = rows.filter((r) => r.status === status);
   if (q) rows = rows.filter((r) => (r.title + r.detail).includes(q));
   return {
-    items: rows.map((r) => Object.assign({}, r, { session_title: '', session_title_via: '' })),
-    counts: counts(), total: rows.length,
-    projects: [...new Set(rows.map((r) => r.project).filter(Boolean))]
+    items: rows.map((r) => {
+      const item = Object.assign({}, r, { session_title: '', session_title_via: '' });
+      const full = item.detail || '';
+      delete item.detail;
+      item.detail_excerpt = full.slice(0, 200);
+      item.detail_len = full.length;
+      return item;
+    }),
+    counts: counts(), total: rows.length
   };
 }
 
@@ -117,6 +123,12 @@ async function fetchJSON(url, init) {
 
   if (method === 'GET' && path === '/items') return listOf(qs.get('status') || 'open', qs.get('q') || '');
   if (method === 'GET' && path === '/counts') return counts();
+  const one0 = path.match(/^\/items\/(\d+)$/);
+  if (method === 'GET' && one0) {
+    const it = store.find((r) => r.id === Number(one0[1]));
+    if (!it) throw new Error('404');
+    return { ok: true, item: Object.assign({}, it) };
+  }
   if (method === 'GET' && path === '/projects') {
     const used = [...new Set(store.map((r) => r.project).filter(Boolean))];
     return { ok: true, projects: [...new Set(used.concat(['hermes_plugins', 'hermes-android']))].sort() };
@@ -332,6 +344,7 @@ await flush();
 const editBtn = byAct('edit')[0];
 check('⑦ 找到编辑入口', !!editBtn);
 if (editBtn) editBtn.props.onClick();
+await flush();          // 编辑器先 GET /items/{id} 取全文
 settle();
 const titleInput = one((n) => n.type === 'input' && n.props.value === '原始标题');
 check('⑦ 进入编辑态', !!titleInput);

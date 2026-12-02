@@ -1,6 +1,6 @@
 name: user-todo
-version: 0.3.1
-description: "用户待办（给人看的清单）：agent 把需要你本人去做/拍板的事项记进来，桌面停靠面板与仪表盘页都能增删改/完成/归档；每条带会话 id、会话标题与项目。与内置 agent todo（todo_list）完全隔离。"
+version: 0.4.0
+description: "用户待办（给人看的清单）：agent 把需要你本人去做/拍板的事项记进来，桌面侧栏「待办」（唤出右侧停靠面板）/ 面板 / 仪表盘页都能增删改/完成/归档；每条带会话 id、会话标题与项目。与内置 agent todo（todo_list）完全隔离。"
 author: user
 kind: standalone
 provides_tools:
