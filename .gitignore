@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.pyo
+data/
+*.migrated
+.venv/
+venv/
+node_modules/

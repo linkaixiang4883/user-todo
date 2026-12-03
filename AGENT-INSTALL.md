@@ -7,7 +7,7 @@
 | 项 | 值 |
 |---|---|
 | 包版本 | `0.4.0`（文件校验和以附录 A 为准） |
-| 安装源 | 本文件所在目录 = 插件树本身，同时是 **Git 仓库的子目录**（`hermes plugins install` 可直接装） |
+| 安装源 | 本文件所在目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装） |
 | 安装目标 | `<HERMES_HOME>/plugins/user-todo/` |
 | 派生目标（App 自动写，**不要手改**） | `<HERMES_HOME>/desktop-plugins/user-todo/` |
 | 要改的配置 | `<HERMES_HOME>/config.yaml` 的 `plugins.enabled`（用 CLI 改，别手编 YAML） |
@@ -64,10 +64,10 @@
 
 ```bash
 # ① GitHub（标准形态）
-hermes plugins install linkaixiang4883/hermes-plugins/user-todo --enable
+hermes plugins install linkaixiang4883/user-todo --enable
 
 # ② 本地源码（仓库已 clone，在仓库根执行；Windows 用 file://C:/…，两斜杠）
-hermes plugins install "file://$PWD#user-todo" --enable
+hermes plugins install "file://$PWD" --enable
 
 # ③ 完全离线（没有装源记录，之后 `update` 会拒绝）
 mkdir -p "$HH/plugins/user-todo"
@@ -202,7 +202,7 @@ tail -3 "$HH/plugin-data/user-todo/render-trace.log"
 ## 附录 A：文件字节数与 sha256
 
 > 与源插件目录逐字节一致。**只列插件文件**，本文件与 `CHANGELOG.md` 不参与校验。
-> 应恰好是这 15 个文件 + 两份文档（`AGENT-INSTALL.md` / `CHANGELOG.md`）。核验：
+> 应恰好是这 18 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档（`AGENT-INSTALL.md` / `CHANGELOG.md`）。核验：
 
 ```bash
 python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-hashes.py" <仓库根>
@@ -225,6 +225,9 @@ python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-h
 | `tests/test_openapi.py` | 6295 | `7c16c8200e48e559d9de64e8f145826958bcaa7336a7fc78820911bcaa20d1cb` |
 | `tests/smoke.mjs` | 19200 | `d50e77adf463ec5a1b342ea8176f6de56b8dcc4245f584f16feb00e639a9bd84` |
 | `tests/desktop_smoke.mjs` | 17933 | `ce52eee2f5697747644c0dbcbf80f5111bbcc17ad57d5ac4f9b011f484a633a3` |
+| `README.md` | 808 | `11311105b9634ff62794b7b566e349c340a8ea602c964da5ec6658639353251f` |
+| `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
+| `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
 
 ---
 
@@ -242,7 +245,7 @@ which fails when routes, fields or enums drift.
 
 Install (agent-executed):
 
-1. `hermes plugins install linkaixiang4883/hermes-plugins/user-todo --enable` (or `file://<repo>#user-todo` locally).
+1. `hermes plugins install linkaixiang4883/user-todo --enable` (or `file://<repo>` locally).
 2. Restart the process that carries the agent half (desktop app / `hermes gateway`) — that is what registers the tool.
 3. No dashboard restart is needed: plugins enabled at startup are mounted immediately, and one enabled later
    is **hot-mounted on the first request** (`Hot-mounted plugin API routes on first request: …`).
