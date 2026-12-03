@@ -202,7 +202,7 @@ tail -3 "$HH/plugin-data/user-todo/render-trace.log"
 ## 附录 A：文件字节数与 sha256
 
 > 与源插件目录逐字节一致。**只列插件文件**，本文件与 `CHANGELOG.md` 不参与校验。
-> 应恰好是这 18 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档（`AGENT-INSTALL.md` / `CHANGELOG.md`）。核验：
+> 应恰好是这 19 个文件（含仓库根 `README.md` / `.gitignore` / `.gitattributes`） + 两份文档（`AGENT-INSTALL.md` / `CHANGELOG.md`）。核验：
 
 ```bash
 python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-hashes.py" <仓库根>
@@ -228,6 +228,7 @@ python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-h
 | `README.md` | 808 | `11311105b9634ff62794b7b566e349c340a8ea602c964da5ec6658639353251f` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
+| `AGENTS.md` | 1979 | `044eaeacd45c893f4e92030fb6ddb2c047f89c01f884b892a3ff1137ffb5d87d` |
 
 ---
 
