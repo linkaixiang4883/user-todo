@@ -135,7 +135,9 @@ _SECTION_MAX_CHARS = 2000
 _SECTION_MAX_ITEMS = 12
 _SECTION_RULES = (
     "用户待办（`user_todo`；内置 `todo_list` 只放我自己的执行计划，用户要做/拍板的事绝不写进去）。\n"
-    "· 工具表里没有 `user_todo` → 直接按名字调用，或 tool_search(\"user_todo\")（中文词搜不到）。\n"
+    "· 工具表里没有 `user_todo`：必须用 "
+    "`tool_call(calls=[{\"name\":\"user_todo\",\"arguments\":{\"action\":\"list\"}}])`；"
+    "漏写 `name` 会报 `calls[0] requires a 'name'`。也可先 `tool_search(\"user_todo\")`（中文搜不到）。\n"
     "· 写：用户要拍板 → kind=decision（选项/我的推荐/不决定的后果）；用户要动手、给信息、线下操作、"
     "验收 → kind=action（做什么/怎么给/验收标准）。都当场 add，别只在回复里问一句，也别先问“要不要记”；"
     "N 件事记 N 条。\n"

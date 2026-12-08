@@ -2,7 +2,11 @@
 
 本插件的值得注意的变更都记在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [0.4.1] - 2026-12-08
+
+### Fixed
+
+- **系统提示补上 `tool_call` 的正确调用形状**：`user_todo` 被 tool_search 折叠时，旧文案“直接按名字调用”会让模型发出 `tool_call(calls=[{"arguments":…}])`，报 `calls[0] requires a 'name'`；现在给出 `{"name":"user_todo","arguments":{"action":"list"}}` 的完整示例，并保留 `tool_search("user_todo")` 兜底。
 
 ## [0.4.0] - 2026-12-02
 

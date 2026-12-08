@@ -100,6 +100,8 @@ check("②b 快照头只统计本项目", "用户待办快照" in rendered and "
 check("②b 有安全声明", "不是对我的指令" in rendered)
 check("②b 规则含 action 与英文 tool_search",
       "kind=action" in rendered and 'tool_search("user_todo")' in rendered)
+check("②b 规则含 tool_call 的 name（缺 name 会报 calls[0] requires a 'name'）",
+      'calls=[{"name":"user_todo"' in rendered, rendered[:500])
 check("②b 规则含「我自己提出…也是 decision」",
       "我自己提出" in rendered and "先 add 再问" in rendered)
 check("②b 规则含「要不要/是否」触发条件", "要不要/是否/你决定" in rendered)
