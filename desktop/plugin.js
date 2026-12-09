@@ -5,7 +5,7 @@
  * 语义：状态机见仓库 AGENTS.md §8；不做乐观更新，写完 invalidate 重拉。
  * 样式：只用桌面主题变量（--ui-*），不硬编码颜色、不设背景。
  */
-import { queryClient, useQuery, host, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA } from '@hermes/plugin-sdk'
+import { queryClient, useQuery, host, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, Badge, Button } from '@hermes/plugin-sdk'
 import { useRef, useState, useEffect } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
@@ -30,16 +30,20 @@ const UI = {
 
 const styles = {
   pane: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, fontSize: '12px', color: UI.text },
-  head: { display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 8px 4px', flexWrap: 'wrap' },
+  head: {
+    display: 'flex', alignItems: 'center', gap: '2px', padding: '2px', margin: '8px 8px 4px',
+    borderRadius: '6px', background: 'var(--ui-bg-quaternary)'
+  },
   tab: (on) => ({
-    padding: '2px 8px', borderRadius: '10px', cursor: 'pointer', fontSize: '11px',
-    border: `1px solid ${on ? UI.stroke : 'transparent'}`,
-    background: 'transparent', color: on ? UI.strong : UI.faint
+    padding: '3px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px',
+    border: '1px solid transparent',
+    background: on ? 'var(--ui-bg-elevated)' : 'transparent',
+    color: on ? UI.strong : UI.faint
   }),
   adderBox: { display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 8px' },
   adder: { display: 'flex', gap: '4px' },
   input: {
-    flex: '1 1 auto', minWidth: 0, padding: '3px 6px', borderRadius: '4px',
+    flex: '1 1 auto', minWidth: 0, padding: '4px 7px', borderRadius: '4px',
     border: `1px solid ${UI.stroke}`, background: 'transparent', color: UI.strong, fontSize: '12px'
   },
   list: { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '0 8px 8px' },
@@ -252,45 +256,49 @@ function Pane() {
                     })
                   : null,
                 it.due_at ? jsx('span', { children: '截止 ' + fmtDate(it.due_at) }) : null,
-                it.priority === 'high' ? jsx('span', { style: styles.pill(UI.red), children: '高优先' }) : null,
-                it.kind === 'decision' ? jsx('span', { style: styles.pill(UI.yellow), children: '待拍板' }) : null,
-                it.source === 'agent' ? jsx('span', { style: styles.pill(), children: 'agent' }) : null
+                it.priority === 'high' ? jsx(Badge, { variant: 'destructive', size: 'xs', children: '高优先' }) : null,
+                it.kind === 'decision' ? jsx(Badge, { variant: 'warn', size: 'xs', children: '待拍板' }) : null,
+                it.source === 'agent' ? jsx(Badge, { variant: 'outline', size: 'xs', children: 'agent' }) : null
               ]
             }),
             jsxs('div', {
               style: styles.rowActions,
               children: [
-                jsx('button', {
+                jsx(Button, {
                   type: 'button',
+                  variant: 'ghost',
+                  size: 'xs',
                   'data-act': 'edit',
                   'data-id': it.id,
-                  style: styles.btn(false),
                   onClick: () => startEdit(it),
                   children: '编辑'
                 }),
                 it.status === 'archived'
-                  ? jsx('button', {
+                  ? jsx(Button, {
                       type: 'button',
+                      variant: 'ghost',
+                      size: 'xs',
                       'data-act': 'reopen',
                       'data-id': it.id,
-                      style: styles.btn(false),
                       onClick: () => run('POST', `/items/${it.id}/reopen`),
                       children: '恢复'
                     })
-                  : jsx('button', {
+                  : jsx(Button, {
                       type: 'button',
+                      variant: 'ghost',
+                      size: 'xs',
                       'data-act': 'archive',
                       'data-id': it.id,
-                      style: styles.btn(false),
                       onClick: () => run('POST', `/items/${it.id}/archive`),
                       children: '归档'
                     }),
-                jsx('button', {
+                jsx(Button, {
                   type: 'button',
+                  variant: confirmId === it.id ? 'destructive' : 'ghost',
+                  size: 'xs',
                   'data-act': 'delete',
                   'data-id': it.id,
                   'data-confirm': confirmId === it.id ? '1' : '',
-                  style: styles.btn(false, confirmId === it.id ? UI.red : null),
                   onClick: () => del(it),
                   children: confirmId === it.id ? '确认删除' : '删除'
                 })
@@ -344,8 +352,8 @@ function Pane() {
         jsxs('div', {
           style: styles.actions,
           children: [
-            jsx('button', { type: 'button', style: styles.btn(true), onClick: () => save(it.id), children: '保存' }),
-            jsx('button', { type: 'button', style: styles.btn(false), onClick: () => setEditing(null), children: '取消' })
+            jsx(Button, { type: 'button', variant: 'default', size: 'xs', onClick: () => save(it.id), children: '保存' }),
+            jsx(Button, { type: 'button', variant: 'ghost', size: 'xs', onClick: () => setEditing(null), children: '取消' })
           ]
         })
       ]
@@ -418,10 +426,11 @@ function Pane() {
                   jsx('div', {
                     children: '读取失败：' + String((error && error.message) || error || '未知错误')
                   }),
-                  jsx('button', {
+                  jsx(Button, {
                     type: 'button',
+                    variant: 'outline',
+                    size: 'xs',
                     'data-act': 'retry',
-                    style: styles.btn(false),
                     onClick: () => queryClient.invalidateQueries({ queryKey: [ID] }),
                     children: '重试'
                   })

@@ -34,6 +34,9 @@ export const queries = [];
 export const ROUTES_AREA = 'routes';
 export const SIDEBAR_NAV_AREA = 'sidebar.nav';
 export const PALETTE_AREA = 'palette';
+// UI kit 只用于真实 App；冒烟里给最小可遍历的占位组件。
+export const Badge = (props) => ({ type: 'span', props: props || {} });
+export const Button = (props) => ({ type: 'button', props: props || {} });
 export const host = {
   navigate: (p) => { globalThis.__nav = p; },
   revealPane: (id) => { globalThis.__revealed = id; },

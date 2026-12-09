@@ -2,6 +2,12 @@
 
 本插件的值得注意的变更都记在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.4.2] - 2026-12-09
+
+### Changed
+
+- **桌面样式对齐 1.0 redesign**：状态 tab 改分段式，行操作用 UI kit `Button`，优先级/拍板/来源用 `Badge`；桌面 smoke 增加 UI kit 桩。
+
 ## [0.4.1] - 2026-12-08
 
 ### Fixed
