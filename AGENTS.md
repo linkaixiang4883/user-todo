@@ -32,6 +32,7 @@ hermes plugins validate .
 - 不读取、不打印、不提交任何密钥；key 由用户写入 `$HERMES_HOME/.env`，模型 provider 走框架凭据。
 - 状态只写 `$HERMES_HOME/plugin-data/user-todo/`（或文档写明的缓存目录），不写本仓库。
 - 改代码/文档后跑对应测试与 `hermes plugins validate .`；改插件文件后重算 `AGENT-INSTALL.md` 附录 A 哈希。
+- **发版红线（2026-12-09）**：任何 `version` bump、`main` 更新、`git push`、公开发布前，必须先听到用户说「走git流程发版」；「开整」「重启好了」「改页面 / 加图表 / 修 bug」都不是授权。未批准只改 `dev` / 工作区并跑测试。
 - `CHANGELOG.md` 的 `## [Unreleased]` 记录改动；版本号只在发布时统一 bump。
 - 全仓 LF；不提交 `__pycache__/`、`data/`、`.venv/`。
 

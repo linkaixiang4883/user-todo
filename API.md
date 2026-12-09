@@ -75,7 +75,7 @@ curl -s -H "X-Hermes-Session-Token: <dashboard-session-token>"   http://127.0.0.
 
 ## 4. 端点
 
-10 个 operation，全部返回 `application/json`。
+11 个 operation，全部返回 `application/json`。
 
 ### `GET /health`
 

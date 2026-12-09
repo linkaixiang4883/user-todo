@@ -2,6 +2,12 @@
 
 本插件的值得注意的变更都记在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.4.3] - 2026-12-09
+
+### Changed
+
+- 说明书：`sessions.system_prompt` 空列说明按本机 Hermes v1.0.0 复核结果更新（仍全为空，不要拿它做验收依据）。
+
 ## [0.4.2] - 2026-12-09
 
 ### Changed
