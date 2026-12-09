@@ -23,6 +23,8 @@ TOOL_SCHEMA = {
     "name": TOOL_NAME,
     "description": (
         "维护【用户本人】的待办清单（不是助手自己的任务清单；助手自己的多步任务用 `todo_list`）。"
+        "只记用户本人要去做或拍板的事。"
+        "它只属于当前 profile，其他 profile 看不到；不要叫对方“看 #id”，相关待办要直接在群里说明标题与完整 detail（含必要上下文/验收标准），再 @ 对方。"
         "当某件事需要用户去做或拍板 —— 审批/授权、提供凭据或信息、线下操作、在你给的方案里二选一、"
         "验收你的改动 —— 就记下来，别只在回复里说一句。"
         "title 写成人能直接看懂的一句行动项；detail 写背景与验收标准；"
@@ -135,6 +137,8 @@ _SECTION_MAX_CHARS = 2000
 _SECTION_MAX_ITEMS = 12
 _SECTION_RULES = (
     "用户待办（`user_todo`；内置 `todo_list` 只放我自己的执行计划，用户要做/拍板的事绝不写进去）。\n"
+    "· 只记用户本人的行动/拍板。\n"    "它是当前 profile 私有，不是跨 profile 任务板/消息总线；其他 profile 看不到，不要叫对方“看 #id”；相关待办直接说明标题 + 完整 detail（含验收标准），再 @ 对方。\n"
+    "· 同一条只记一条，不要按 profile 复制成多条。\n"
     "· 工具表里没有 `user_todo`：必须用 "
     "`tool_call(calls=[{\"name\":\"user_todo\",\"arguments\":{\"action\":\"list\"}}])`；"
     "漏写 `name` 会报 `calls[0] requires a 'name'`。也可先 `tool_search(\"user_todo\")`（中文搜不到）。\n"

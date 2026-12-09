@@ -2,6 +2,12 @@
 
 本插件的值得注意的变更都记在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.4.4] - 2026-12-09
+
+### Fixed
+
+- 系统提示与工具描述补边界：`user_todo` 只记用户本人行动/拍板；它是当前 profile 私有，其他 profile 看不到；相关待办直接说明**标题 + 完整 detail（含验收标准）**，不要叫对方“看 #id”，也不要按 profile 复制。
+
 ## [0.4.3] - 2026-12-09
 
 ### Changed

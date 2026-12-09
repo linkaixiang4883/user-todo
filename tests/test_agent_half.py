@@ -64,6 +64,9 @@ if ctx.tools:
           tool["schema"]["parameters"]["required"] == ["action"])
     check("① schema 是 dict", isinstance(tool.get("schema"), dict))
     check("① handler 可调用", callable(tool.get("handler")))
+    check("① 工具描述说明其他 profile 看不到并要完整转述",
+          "其他 profile 看不到" in tool["schema"]["description"]
+          and "完整 detail" in tool["schema"]["description"])
 else:
     tool = {}
 
@@ -104,6 +107,8 @@ check("②b 规则含 tool_call 的 name（缺 name 会报 calls[0] requires a '
       'calls=[{"name":"user_todo"' in rendered, rendered[:500])
 check("②b 规则含「我自己提出…也是 decision」",
       "我自己提出" in rendered and "先 add 再问" in rendered)
+check("②b 规则含待办完整转述",
+      "其他 profile 看不到" in rendered and "完整 detail" in rendered and "不要叫对方" in rendered)
 check("②b 规则含「要不要/是否」触发条件", "要不要/是否/你决定" in rendered)
 check("②b 时机含「要不要重启/下一步」", "要不要重启/下一步" in rendered)
 check("②b 含项目条目", "#" in rendered and "确认 dev→main 合并" in rendered)

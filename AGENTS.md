@@ -28,6 +28,8 @@ hermes plugins validate .
 
 ## Rules
 
+- 只记用户本人要做/拍板的事；同一条不要按 profile 复制。
+- user_todo 是当前 profile 私有，其他 profile 看不到；相关待办要在群里直接说明标题 + 完整 detail（含验收标准），不要叫对方“看 #id”。
 - 不修改 Hermes 源码；插件能力只走公开插件面。
 - 不读取、不打印、不提交任何密钥；key 由用户写入 `$HERMES_HOME/.env`，模型 provider 走框架凭据。
 - 状态只写 `$HERMES_HOME/plugin-data/user-todo/`（或文档写明的缓存目录），不写本仓库。

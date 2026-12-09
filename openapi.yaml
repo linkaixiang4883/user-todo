@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: user-todo plugin API
-  version: 0.4.3
+  version: 0.4.4
   description: >-
     Hermes「用户待办」插件的 REST 契约。挂在 dashboard 的 FastAPI app 上，
     路径前缀 /api/plugins/user-todo，与其它 /api/* 走同一道鉴权门。
