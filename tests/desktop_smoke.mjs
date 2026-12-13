@@ -220,7 +220,7 @@ const byAct = (act) => all().filter((n) => n.props && n.props['data-act'] === ac
 const page = () => texts(tree).join(' ');
 
 check('⑪ 渲染出 tab 计数', page().includes('待办 1'), page().slice(0, 100));
-check('⑫ 渲染出标题与明细', page().includes('等你确认发布') && page().includes('dev 已 squash'));
+check('⑫ 渲染出标题与明细', page().includes('#7') && page().includes('等你确认发布') && page().includes('dev 已 squash'));
 check('⑬ 渲染出项目 / 会话 / 标记',
   page().includes('hermes_plugins') && page().includes('重写 README')
   && page().includes('高优先') && page().includes('待拍板'));

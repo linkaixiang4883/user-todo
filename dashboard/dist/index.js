@@ -144,7 +144,16 @@
       h('td', { key: 'title', style: Object.assign({}, td, { whiteSpace: 'normal', minWidth: '220px', maxWidth: '420px' }) }, [
         h('div', {
           key: 't', onClick: props.onEdit, style: { cursor: 'pointer', fontWeight: it.priority === 'high' ? 600 : 400 }
-        }, it.title),
+        }, [
+          h('span', {
+            key: 'id',
+            style: {
+              color: C.muted, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              fontSize: '12px', marginRight: '5px', whiteSpace: 'nowrap'
+            }
+          }, '#' + it.id),
+          it.title
+        ]),
         (it.detail_excerpt || it.detail) ? h('div', {
           key: 'd', title: it.detail_excerpt || it.detail,
           style: { color: C.muted, fontSize: '12px', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '420px' }

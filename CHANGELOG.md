@@ -2,6 +2,18 @@
 
 本插件的值得注意的变更都记在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.5.0] - 2026-12-13
+
+### Added
+
+- 仪表盘待办表与桌面右侧面板的条目标题前显示 `#id`；agent 说“#123”时，用户能直接在列表里对上对应条目。
+
+### Fixed
+
+- 文档：AGENTS 新增「架构、接口与排障」节收纳三半与契约语义正文。
+
+- 文档：`tests/test_agent_half.py` 的 `PYTHONPATH` 口径统一为 `$HERMES_HOME`；AGENTS 注明 `USER_TODO_DB` 探针覆盖变量并补文档地图与技能指针。
+
 ## [0.4.4] - 2026-12-09
 
 ### Fixed

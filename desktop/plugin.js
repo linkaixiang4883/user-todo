@@ -60,6 +60,10 @@ const styles = {
     color: done ? UI.faint : UI.strong,
     textDecoration: done ? 'line-through' : 'none', overflowWrap: 'anywhere'
   }),
+  idBadge: {
+    color: UI.faint, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontSize: '11px', marginRight: '4px', whiteSpace: 'nowrap'
+  },
   detail: {
     color: UI.faint, fontSize: '11px', marginTop: '2px',
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
@@ -234,12 +238,15 @@ function Pane() {
         jsxs('div', {
           style: { flex: '1 1 auto', minWidth: 0 },
           children: [
-            jsx('button', {
+            jsxs('button', {
               type: 'button',
               'data-act': 'title',
               style: styles.titleBtn(done),
               onClick: () => startEdit(it),
-              children: it.title
+              children: [
+                jsx('span', { key: 'id', style: styles.idBadge, children: '#' + it.id }),
+                it.title
+              ]
             }),
             (it.detail_excerpt || it.detail)
               ? jsx('div', { title: it.detail_excerpt || it.detail, style: styles.detail,

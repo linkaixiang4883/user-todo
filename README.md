@@ -1,6 +1,6 @@
 # user-todo
 
-Hermes Agent 插件：面向人的待办清单：桌面侧栏 / 面板 + 仪表盘 + REST。只记用户本人行动/拍板；其他 profile 看不到待办，相关事项要直接说明完整内容。
+Hermes Agent 插件：面向人的待办清单：桌面侧栏 / 面板 + 仪表盘 + REST。只记用户本人行动/拍板；其他 profile 看不到待办，相关事项要直接说明完整内容。列表标题前会显示 `#id`，方便 agent 说“#123”时直接对上条目。
 
 ## 安装
 
@@ -21,4 +21,4 @@ hermes plugins install linkaixiang4883/user-todo --enable
 
 ## 版本
 
-当前 `0.4.4`。状态数据写在 `$HERMES_HOME/plugin-data/user-todo/`，不写插件目录。
+当前 `0.5.0`。状态数据写在 `$HERMES_HOME/plugin-data/user-todo/`，不写插件目录。

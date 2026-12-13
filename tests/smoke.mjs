@@ -279,6 +279,7 @@ const postAdd = calls.find((c) => c.method === 'POST' && c.url.endsWith('/items'
 check('③ 发出 POST /items', !!postAdd, postAdd && JSON.stringify(postAdd.body));
 check('③ POST body.title 正确', postAdd && postAdd.body && postAdd.body.title === '先把发布流程拍下来');
 check('③ 列表里出现新行', store.length === 1, 'store=' + store.length);
+check('③ 列表标题显示 #id', pageText().includes('#' + store[0].id), pageText().slice(-120));
 
 // ④ 勾完成
 settle();
