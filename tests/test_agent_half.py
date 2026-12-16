@@ -67,6 +67,9 @@ if ctx.tools:
     check("① 工具描述说明其他 profile 看不到并要完整转述",
           "其他 profile 看不到" in tool["schema"]["description"]
           and "完整 detail" in tool["schema"]["description"])
+    check("① 工具描述提示 scope=all 不越权",
+          "别越权" in tool["schema"]["description"]
+          and "scope=all" in tool["schema"]["description"])
 else:
     tool = {}
 
@@ -110,6 +113,8 @@ check("②b 规则含「我自己提出…也是 decision」",
 check("②b 规则含待办完整转述",
       "其他 profile 看不到" in rendered and "完整 detail" in rendered and "不要叫对方" in rendered)
 check("②b 规则含「要不要/是否」触发条件", "要不要/是否/你决定" in rendered)
+check("②b 规则含 scope=all 不越权边界",
+      "scope=all" in rendered and "不要越权" in rendered and "非本项目" in rendered)
 check("②b 时机含「要不要重启/下一步」", "要不要重启/下一步" in rendered)
 check("②b 含项目条目", "#" in rendered and "确认 dev→main 合并" in rendered)
 check("②b 不含无项目条目", "给我一份生产库只读账号" not in rendered)

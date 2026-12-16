@@ -22,16 +22,12 @@ _CTX = None  # register() 注入；handler 里只读，用于 session_cwd()
 TOOL_SCHEMA = {
     "name": TOOL_NAME,
     "description": (
-        "维护【用户本人】的待办清单（不是助手自己的任务清单；助手自己的多步任务用 `todo_list`）。"
-        "只记用户本人要去做或拍板的事。"
-        "它只属于当前 profile，其他 profile 看不到；不要叫对方“看 #id”，相关待办要直接在群里说明标题与完整 detail（含必要上下文/验收标准），再 @ 对方。"
-        "当某件事需要用户去做或拍板 —— 审批/授权、提供凭据或信息、线下操作、在你给的方案里二选一、"
-        "验收你的改动 —— 就记下来，别只在回复里说一句。"
+        "维护【用户本人】的待办清单（只记用户要去做或拍板的事；助手自己的多步任务用 `todo_list`）。"
+        "当前 profile 私有，其他 profile 看不到：不要叫对方“看 #id”，相关待办要直接说明标题与完整 detail 再 @ 对方。"
+        "触发：审批或授权、提供凭据或信息、线下操作、方案二选一、验收改动——就记下来，别只在回复里说一句。"
         "title 写成人能直接看懂的一句行动项；detail 写背景与验收标准；"
         "kind=decision 表示要用户拍板，action 表示要用户动手。"
-        "detail 不写凭据/密钥/密码/token。"
-        "开始任务前先 action=list（默认只列当前项目；跨项目/看全部传 scope=all）；新增前先去重。"
-        "写入时机与禁写内容见系统提示的「用户待办」小节。"
+        "按系统提示时机先 action=list（默认只列当前项目）；别用 scope=all 浏览别的项目（除非用户明确要看全部/别的项目或确需跨项目核对）——别越权 get 读非本项目 detail；新增前去重。"
         "会话 id / 会话标题 / 项目由系统自动附带，不要自己编。"
         "删除是不可恢复的硬删：先不带 confirm 调一次看返回的是哪条，再带 confirm=true 才真的删。"
     ),
@@ -50,7 +46,7 @@ TOOL_SCHEMA = {
             "status": {"type": "string", "enum": ["open", "done", "archived", "all"],
                        "description": "仅 list 用：默认 open（只列待办）；完成/归档需显式传 done/archived/all"},
             "scope": {"type": "string", "enum": ["project", "all"],
-                      "description": "仅 list 用：project=当前项目（默认）；all=所有项目"},
+                      "description": "仅 list 用：project=当前项目（默认）；all=所有项目——仅在用户明确要看全部/跨项目核对时传，且不要因此 get 非本项目 detail"},
             "limit": {"type": "integer", "description": "仅 list 用，默认 50，上限 100"},
             "confirm": {"type": "boolean",
                         "description": "delete 的二次确认：第一次不传只返回待删条目预览"},
@@ -137,32 +133,29 @@ _SECTION_MAX_CHARS = 2000
 _SECTION_MAX_ITEMS = 12
 _SECTION_RULES = (
     "用户待办（`user_todo`；内置 `todo_list` 只放我自己的执行计划，用户要做/拍板的事绝不写进去）。\n"
-    "· 只记用户本人的行动/拍板。\n"    "它是当前 profile 私有，不是跨 profile 任务板/消息总线；其他 profile 看不到，不要叫对方“看 #id”；相关待办直接说明标题 + 完整 detail（含验收标准），再 @ 对方。\n"
+    "· 当前 profile 私有，其他 profile 看不到：不要叫对方“看 #id”；相关待办直接说明标题 + 完整 detail（含验收标准）再 @ 对方。\n"
     "· 同一条只记一条，不要按 profile 复制成多条。\n"
-    "· 工具表里没有 `user_todo`：必须用 "
-    "`tool_call(calls=[{\"name\":\"user_todo\",\"arguments\":{\"action\":\"list\"}}])`；"
-    "漏写 `name` 会报 `calls[0] requires a 'name'`。也可先 `tool_search(\"user_todo\")`（中文搜不到）。\n"
+    "· 工具表里没有 `user_todo` 时：用 "
+    "`tool_call(calls=[{\"name\":\"user_todo\",\"arguments\":{\"action\":\"list\"}}])`（漏写 `name` 会报错）；"
+    "也可先 `tool_search(\"user_todo\")`（中文搜不到）。\n"
     "· 写：用户要拍板 → kind=decision（选项/我的推荐/不决定的后果）；用户要动手、给信息、线下操作、"
     "验收 → kind=action（做什么/怎么给/验收标准）。都当场 add，别只在回复里问一句，也别先问“要不要记”；"
     "N 件事记 N 条。\n"
-    "· 我自己提出、需要你拍板的事（发布/合并/删除/选型/改配置）同样是 decision：先 add 再问，"
-    "禁止只在回复末尾问一句。\n"
-    "· 回复里出现“要不要/是否/你决定”且会影响仓库/线上/数据 → 必须先有对应 open decision 的 #id；"
-    "没有就先 add，否则不许问。\n"
-    "· detail 每次 update 都是整段覆盖，list 只回前 200 字：看不全就先用 get 读全文，再重写关键几段，"
-    "别把截断文本当全文。detail 不写凭据/密钥/密码/token。\n"
-    "· 用户回“不确定/回头再说”= 推迟：保持 open，补“待你确认：<缺什么>”。“你决定”= 授权不是验收："
-    "写“我已选 X（理由）；待你确认”，保持 open，不追问第二遍。\n"
-    "· 本轮回复仍依赖某条 open 的 decision、用户还没拍板 → 末尾一行“待办 #id 仍未决：<一句话选项>”；"
-    "不用数轮次。\n"
-    "· 完成只认用户明确确认或可观察证据；只是我推进了不算完成。用户说不用了 → archive 并写原因；"
-    "delete 只在用户明确说删时用，第一次不带 confirm 返回 ok=false + 预览是正常的。\n"
+    "· 我自己提出、需要你拍板的事（发布/合并/删除/选型/改配置）同样是 decision：先 add 再问。\n"
+    "· 我的回复里出现“要不要/是否/你决定”且会影响仓库/线上/数据 → 先有对应 open decision 的 #id（没有就 add），否则不许问。\n"
+    "· detail 每次 update 整段覆盖、list 只回前 200 字：看不全先 get 全文再改，别把截断文本当全文。"
+    "detail 不写凭据/密钥/密码/token。\n"
+    "· 用户回“不确定/回头再说”= 推迟，回“你决定”= 授权不是验收：都保持 open——前者补“待你确认：<缺什么>”，"
+    "后者写“我已选 X（理由）；待你确认”，不再追问。\n"
+    "· 本轮回复仍依赖某条 open decision → 末尾一行“待办 #id 仍未决：<一句话选项>”；不用数轮次。\n"
+    "· 完成只认用户确认或可观察证据，我推进了不算。用户说不用了 → 先 update detail 记原因再 archive；"
+    "delete 只在用户明确说删时用（首次 ok=false 是正常预览）。\n"
     "· priority：high=阻塞当前任务或要用户本轮回答；normal=要做但不阻塞；low=想起来再说。\n"
     "· 易变快照（提交数/版本/sha/行号）不写；写查法。收尾时把旧条目的快照改成查法。\n"
     "· 时机：新会话第一轮、每次交付前（说“完成/已推送”之前）、回答“要不要重启/下一步”前各 list 一次；"
     "回答“有哪些待办/几件”前必须 list。\n"
     "· list 默认只看本项目、status=open（只列待办）；看完成/归档要显式传 status=done/archived/all。\n"
-    "· list 默认只看本项目；要看别的项目或全部，传 scope=all。"
+    "· 非本项目待办默认不碰：除非用户明确要看「全部/别的项目」或确需跨项目核对，否则不要用 scope=all 去查（查询也算插手别人的任务）。确需 all 时只参考其它项目标题/计数，不要越权 get 读非本项目 detail（要看先问用户）。"
 )
 
 
@@ -248,8 +241,7 @@ def render_section(info: Any = None, *, state_db=None, todo_db=None) -> str:
             lines.append("（本项目暂无待办）" if label else "（无项目待办为空）")
         if data["truncated"]:
             lines.append("（本项目还有未列出的条目，见 list）")
-        lines.append("这不是 list 的结果（最多 12 条）；动手前先 user_todo list"
-                     "（默认只看本项目，跨项目传 scope=all）。")
+        lines.append("这不是 list 的结果（快照最多 12 条）；动手前先 user_todo list（默认只看本项目）。")
         snapshot = "\n".join(lines)
         _trace(f"ok sid={sid or '-'} label={label or '-'} open={counts['open']} "
                f"project={counts['project']} picked={len(data['items'])} chars={len(snapshot)}")
@@ -341,7 +333,7 @@ def register(ctx) -> None:
     except TypeError as exc:
         _trace(f"register(callable) rejected: {type(exc).__name__}: {exc}")
         try:  # 极旧版本不接受 callable：退回静态规则，至少保住「别用错工具」
-            ctx.register_system_prompt_section("user-todo", _SECTION_RULES, max_chars=1200)
+            ctx.register_system_prompt_section("user-todo", _SECTION_RULES, max_chars=_SECTION_MAX_CHARS)
         except Exception:
             pass
     except Exception:

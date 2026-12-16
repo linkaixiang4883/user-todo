@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.5.0`（文件校验和以附录 A 为准） |
+| 包版本 | `0.5.1`（文件校验和以附录 A 为准） |
 | 安装源 | 本文件所在目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装） |
 | 安装目标 | `<HERMES_HOME>/plugins/user-todo/` |
 | 派生目标（App 自动写，**不要手改**） | `<HERMES_HOME>/desktop-plugins/user-todo/` |
@@ -212,25 +212,25 @@ python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-h
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 436 | `fb0bba696d9bee580497f9da08f3dc544762c08e1b647c51a82fdb7a94afd54b` |
-| `__init__.py` | 18311 | `0d2568727499511f6fdc76a14d1bffc25ea2754a0b7cfb6f36eee3703c22406a` |
+| `plugin.yaml` | 436 | `097d4d919651cd8df3af8e6ebf06aa3498b64141e3d575aee09873181df7dd98` |
+| `__init__.py` | 18154 | `829c2b4fc4aed253350c747df28610644fff13de676c603388d28e4d52e5b027` |
 | `todo_core.py` | 37759 | `928e404f776d525bbf00b6c1870e2b7d2ef87c660aa0fd2bc6bbfc0628cce29b` |
 | `API.md` | 12416 | `83d4578e615b406aab52f3ac7f7e1845aba60a6acca55f33553ef82da82f4bf2` |
-| `openapi.yaml` | 18062 | `493b0829aa76cddf41bb92286d3d9e60861b793c61d062b35fe8bc7196a6fe5f` |
-| `dashboard/manifest.json` | 353 | `c08e1a19ba6c5b9d06819c6de9d611a10da908be1ffee4045180d733c2d45e42` |
+| `openapi.yaml` | 18062 | `149fd9bcfcf0dfd234191f0e42e98e8bd01b8040dde0cf4a372823b0900b9215` |
+| `dashboard/manifest.json` | 353 | `cfe309fc3adcaffd07e2e5c916f7b4fe4eb2274a11d2df89535eb98e391c1ea3` |
 | `dashboard/plugin_api.py` | 5122 | `4e0a204f7cbd8e300db2ea11a0f29e0a5d21f233e396b10a207bdb1017edb70e` |
 | `dashboard/dist/index.js` | 20937 | `4d2260c6eb70cf333f9a4cf714a9e606aa8483526e504648744b49104570ed62` |
 | `desktop/plugin.js` | 19733 | `c9b8f6f3fa480c9b14aca65ddcb3f84b75e7f3ccce80752ba6cbcafa75ad3b43` |
 | `tests/test_todo_core.py` | 22184 | `cb7a79c27b2f6d5654b36e77b9b979c6ea8c742d2dc0289f3932a2e329f9ea7c` |
-| `tests/test_agent_half.py` | 13680 | `32b792746978c2c97079968a901eb2d56c985cc001b925d44aadbefdd427c369` |
+| `tests/test_agent_half.py` | 13994 | `d17e9d1cb3d12743e30d27217c04cf5d3b3cec1e4b585814c1d14ab65018f678` |
 | `tests/test_plugin_api.py` | 13040 | `31506d524b2e2db54eefeaab7be54e7095622f52427e2d3361721df7c696f715` |
 | `tests/test_openapi.py` | 6295 | `7c16c8200e48e559d9de64e8f145826958bcaa7336a7fc78820911bcaa20d1cb` |
 | `tests/smoke.mjs` | 19301 | `1e2d6d57adf023b76faf8af162019637eeaae786c0c64a0bd50ad79596cf856d` |
 | `tests/desktop_smoke.mjs` | 18183 | `c113f129da0f578aa47d21dce789cd0afc7917d4ef0850610b6d3c00c399a661` |
-| `README.md` | 1003 | `628429c547d34992d1e72f52e4debf5ef6d2a1ae4c91b9e83e6236b00401b7fb` |
+| `README.md` | 1003 | `0317f37e08b6f03e61ebbeeed6d1471d40f5c135e7c51cf4cf19784841a804a1` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
-| `AGENTS.md` | 5434 | `02cd98fa1936ac1ca51b61c69aff29229549eff45765e4d0c5c0a33f5ee8d1ff` |
+| `AGENTS.md` | 5703 | `36f4c74ff8555ac943d05dbcdf071dc34c5495473f1f1b35f5720ad900a38438` |
 
 ---
 
