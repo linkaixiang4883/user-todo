@@ -4,7 +4,7 @@ Hermes Agent 插件。**本目录就是插件根**；本文件位于该仓库的
 
 ## Layout
 
-`__init__.py`（`user_todo` 工具 + 系统提示小节）· `todo_core.py`（共享核心）· `dashboard/plugin_api.py`（REST）· `dashboard/dist/index.js`（页面）· `desktop/plugin.js`（侧栏 + 面板）· `tests/`。
+`__init__.py`（`user_todo` 工具 + `/user-todo` 斜杠命令 + 系统提示小节）· `todo_core.py`（共享核心）· `dashboard/plugin_api.py`（REST）· `dashboard/dist/index.js`（页面）· `desktop/plugin.js`（侧栏 + 面板）· `tests/`。
 
 ## Commands
 
@@ -35,9 +35,10 @@ hermes plugins validate .
 
 ## 架构、接口与排障
 
-- **三半**：`__init__.py`（`user_todo` 工具 + callable 系统提示小节）· `dashboard/plugin_api.py`（REST，11 个 operation）· `dashboard/dist/index.js`（页面）· `desktop/plugin.js`（侧栏「待办」中转 + 右侧停靠面板）；共享核心 `todo_core.py` 两种导入形态（agent 半包相对导入 / 后端半按路径装载，相对导入在后端必失败）。
+- **三半**：`__init__.py`（`user_todo` 工具 + callable 系统提示小节 + `/user-todo` 斜杠命令）· `dashboard/plugin_api.py`（REST，11 个 operation）· `dashboard/dist/index.js`（页面）· `desktop/plugin.js`（侧栏「待办」中转 + 右侧停靠面板）；共享核心 `todo_core.py` 两种导入形态（agent 半包相对导入 / 后端半按路径装载，相对导入在后端必失败）。
 - **数据**：`plugin-data/user-todo/todos.db`（16 列 + `meta`；schema 逐列迁移，库版本比代码新时拒绝降级盖戳）；会话标题读时解析、不落快照；项目归属只按 `cwd + git_repo_root` → `projects.db` 最长前缀推导。
 - **契约三处同改**：`plugin_api.py`（源真相）→ `openapi.yaml` → `API.md`，改完跑 `tests/test_openapi.py`；列表是摘要视图（只回 `detail_excerpt`），全文走 `GET /items/{id}`，前端编辑器打开前必须先取全文。breaking 变更要 bump minor 并在 CHANGELOG `### Changed` 写明。
+- **斜杠命令 `/user-todo`**：`ctx.register_command("user-todo", _handle_command, ...)`，纯文本、不进模型（gateway / CLI / TUI / 桌面共用同一 handler，但客户端是两套：TUI=`ui-tui`、桌面=Electron）。名字带连字符：TUI 与桌面客户端共用 `@hermes/shared/slash`（`_`/`-` 同字符、大小写不敏感、exact 优先）会改写成注册拼写；gateway canonical `slash.exec` 与消息平台入站走 `registered_plugin_command` 折叠（Telegram 菜单把 `-` 转 `_` 显示成 `user_todo`）→ `/user-todo` 与 `/user_todo` 都能命中；`plugin_command_absent_nowait` 的精确名查只属于无 session authority 的 legacy `tui_gateway` 路径。输出约定：默认本项目 open（头行计数 + 每行 `#id [kind·priority] 标题`）、`all` 跨项目并标项目、`open|done|archived` 切状态、`<编号>` 看全文 detail、`help` 用法；项目推导同 `_session_meta`（`session_workspace` 优先，取不到退 `ctx.session_cwd()`）；异常只回一行文案不抛。
 - **工具纪律**：`delete` 两段式（先预览、后删）；回给模型的行统一瘦身（不带 `cwd` / 会话 id）；改状态只用 `complete` / `reopen` / `archive`（`update` 带 `status` 不生效）；`list` 默认只看当前项目且 `status=open`；`scope=all` 不是默认动作——非本项目待办不碰，除非用户明确要看全部/别的项目或确需跨项目核对，否则连查都不要查（查询也算插手别人的任务）；确需 `all` 时其它项目条目只作计数/标题参考，不越权 `get` 读非本项目 detail。
 - **排障**：工具在会话里看不到先查是否被 tool_search 折叠（启动横幅 `🔎 Tool Search … deferred`，用英文名 `tool_search('user_todo')`，中文词搜不到）、插件是否 enabled，系统提示小节只对**新会话**生效；面板空但工具能写先查 `GET /api/plugins/user-todo/health` 的 `db` 路径与桌面连的后端进程（9119 运维 dashboard vs 自起 serve）；标题空时 `session_title_via` 为空只是查不到该 session（被 prune / 跨 profile），清单本体不受影响。
 - **已知限制**：读不到桌面 owner map（Hermes 无公开「会话 → 项目」API），手动把会话拖到别的项目后旧条目 `project` 不跟随、需在界面改归属；旧代码可能把条目记成叶子目录名，默认 scope 看不到，用 `scope=all` 找到后改归属。标题链每一层规则、注入验收配方与全部实测坑见技能 `user-todo`，本节不抄第二份。

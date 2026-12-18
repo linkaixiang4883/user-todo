@@ -317,6 +317,108 @@ def _handler(args: Dict[str, Any], **kwargs: Any) -> str:
         return _err(f"{type(exc).__name__}: {exc}")
 
 
+# ---------------------------------------------------------------- 会话斜杠命令 /user-todo
+_COMMAND_NAME = "user-todo"
+_COMMAND_STATUSES = ("open", "done", "archived")
+_COMMAND_LIMIT = 50
+_COMMAND_USAGE = (
+    "用法：/user-todo [all] [open|done|archived]  ·  /user-todo <编号>  ·  /user-todo help\n"
+    "  默认列本项目 open 待办；all 跨项目；编号看单条全文（例：/user-todo 150）"
+)
+
+
+def _command_project(session_id: str) -> str:
+    """命令里的项目口径与工具 handler 一致：会话行 cwd + git_repo_root 优先，取不到退 ctx.session_cwd()。"""
+    workspace = core.session_workspace(None, session_id)
+    cwd = workspace.get("cwd") or ""
+    if not cwd and _CTX is not None:
+        try:
+            cwd = str(_CTX.session_cwd() or "")
+        except Exception:
+            cwd = ""
+    return core.project_label(cwd, workspace.get("git_repo_root") or "")
+
+
+def _command_title(value: Any, limit: int = 90) -> str:
+    text = " ".join(str(value or "").split())
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+def _command_line(item: Dict[str, Any], *, with_project: bool = False) -> str:
+    tags = [str(item.get("kind") or ""), str(item.get("priority") or "")]
+    if with_project:
+        tags.append("项目 " + (str(item.get("project") or "无项目")))
+    due = _due_label(item.get("due_at"))
+    if due and item.get("status") == "open":
+        tags.append(due)
+    return f"#{item.get('id')} [" + "·".join(t for t in tags if t) + f"] {_command_title(item.get('title'))}"
+
+
+def _command_list(session_id: str, status: str, all_projects: bool) -> str:
+    label = "" if all_projects else _command_project(session_id)
+    target = None if all_projects else label
+    counts = core.counts(project=target)
+    data = core.list_items(status=status, project=target, limit=_COMMAND_LIMIT)
+    scope = "全部项目" if all_projects else (f"项目 {label}" if label else "项目未识别")
+    lines = [f"用户待办 · {scope} · {status} {counts.get(status, 0)} 条"]
+    items = data.get("items") or []
+    if not items:
+        lines.append("（无）")
+    else:
+        lines.extend(_command_line(it, with_project=all_projects) for it in items)
+        shown = len(items)
+        total = int(data.get("total") or shown)
+        if total > shown:
+            lines.append(f"…共 {total} 条，只列前 {shown} 条")
+    return "\n".join(lines)
+
+
+def _command_item(item_id: int) -> str:
+    item = core.get_item(item_id)
+    if item is None:
+        return f"待办 #{item_id} 不存在"
+    bits = [str(item.get("status") or ""), str(item.get("kind") or ""),
+            str(item.get("priority") or "")]
+    if item.get("project"):
+        bits.append("项目 " + str(item.get("project")))
+    due = _due_label(item.get("due_at"))
+    if due:
+        bits.append(due)
+    title = _command_title(item.get("title"), limit=200)
+    lines = [f"#{item.get('id')} [" + "·".join(b for b in bits if b) + f"] {title}"]
+    detail = str(item.get("detail") or "").strip()
+    lines.append("")
+    lines.append(detail or "（无 detail）")
+    return "\n".join(lines)
+
+
+def _handle_command(raw_args: str = "", *, session_id: str = "") -> str:
+    """``/user-todo``：给人看的纯文本（gateway / CLI / TUI 都能打；不进模型）。"""
+    try:
+        tokens = str(raw_args or "").split()
+        if not tokens:
+            return _command_list(session_id, "open", False)
+        first = tokens[0].lower()
+        if first in ("help", "-h", "--help", "?"):
+            return _COMMAND_USAGE
+        if len(tokens) == 1 and tokens[0].lstrip("#").isdigit():
+            return _command_item(int(tokens[0].lstrip("#")))
+        status = ""
+        all_projects = False
+        for token in (t.lower() for t in tokens):
+            if token == "all":
+                all_projects = True
+            elif token in _COMMAND_STATUSES:
+                if status and status != token:
+                    return _COMMAND_USAGE
+                status = token
+            else:
+                return f"看不懂参数：{token}\n" + _COMMAND_USAGE
+        return _command_list(session_id, status or "open", all_projects)
+    except Exception as exc:  # 给人看的命令也绝不抛：返回一行原因
+        return f"读取用户待办失败：{type(exc).__name__}: {exc}"
+
+
 def register(ctx) -> None:
     global _CTX
     _CTX = ctx
@@ -338,4 +440,11 @@ def register(ctx) -> None:
             pass
     except Exception:
         pass  # 重复注册 / 老版本没有这个方法：不影响工具本身
+    # 给人自己的只读视图：会话斜杠命令（gateway / CLI / TUI 都能打，返回纯文本；不经模型）。
+    try:
+        ctx.register_command(_COMMAND_NAME, _handle_command,
+                             description="查看用户待办（本项目 open；all 跨项目；<编号> 看全文）",
+                             args_hint="[all] [open|done|archived] | <编号>")
+    except Exception as exc:
+        _trace(f"register_command failed: {type(exc).__name__}: {exc}")
     _trace(f"register pid={os.getpid()}")

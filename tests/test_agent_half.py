@@ -40,12 +40,16 @@ class Ctx:
     def __init__(self):
         self.tools = []
         self.sections = []
+        self.commands = []
 
     def register_tool(self, **kwargs):
         self.tools.append(kwargs)
 
     def register_system_prompt_section(self, section_id, content, **kwargs):
         self.sections.append((section_id, content, kwargs))
+
+    def register_command(self, name, handler, **kwargs):
+        self.commands.append({"name": name, "handler": handler, **kwargs})
 
     def session_cwd(self):
         return "/repo/hermes_plugins"
@@ -72,6 +76,16 @@ if ctx.tools:
           and "scope=all" in tool["schema"]["description"])
 else:
     tool = {}
+
+# ---------------------------------------------------------------- ①b 斜杠命令注册（/user-todo）
+check("①b 注册了 1 个斜杠命令", len(ctx.commands) == 1, len(ctx.commands))
+if ctx.commands:
+    _cmd = ctx.commands[0]
+    check("①b 命令名 user-todo", _cmd.get("name") == "user-todo", _cmd.get("name"))
+    check("①b handler 可调用", callable(_cmd.get("handler")))
+    check("①b 有 description 与 args_hint",
+          bool(_cmd.get("description")) and "all" in str(_cmd.get("args_hint") or ""),
+          (_cmd.get("description"), _cmd.get("args_hint")))
 
 # ---------------------------------------------------------------- ② 系统提示小节（callable）
 check("② 注册了 1 条提示小节", len(ctx.sections) == 1, len(ctx.sections))
@@ -262,6 +276,64 @@ check("⑥ 没有 import 内置实现",
 props = set((mod.TOOL_SCHEMA["parameters"].get("properties") or {}))
 check("⑥ schema 无内置语义字段",
       not ({"parent", "in_progress", "cancelled"} & props), sorted(props))
+
+# ---------------------------------------------------------------- ⑦ /user-todo 命令（纯文本，给人看）
+_saved_db = os.environ.get("USER_TODO_DB")
+os.environ["USER_TODO_DB"] = str(TMP / "command.db")
+try:
+    core_mod = mod.core
+    core_mod.ensure_db()
+    _a = core_mod.add_item("给 user-todo 加 /user-todo 斜杠命令", detail="全文 detail-检查",
+                           kind="decision", priority="normal", source="agent",
+                           session_id="sess-cmd", conversation_id="sess-cmd",
+                           project="hermes_plugins", cwd="/repo/hermes_plugins")
+    _b = core_mod.add_item("确认 dev→main 合并（高优先）", kind="decision", priority="high",
+                           source="agent", project="hermes_plugins")
+    _c = core_mod.add_item("别的项目的事项", kind="action", priority="low",
+                           source="user", project="other-project")
+    _d = core_mod.add_item("已完成的旧事", kind="action", source="agent", project="hermes_plugins")
+    core_mod.set_status(_d["id"], "done")
+    _orig_ws = core_mod.session_workspace
+
+    def _fake_ws(state_db=None, session_id=""):
+        if str(session_id) == "sess-cmd":
+            return {"cwd": "/repo/hermes_plugins", "git_repo_root": ""}
+        return {"cwd": "", "git_repo_root": ""}
+
+    core_mod.session_workspace = _fake_ws
+    try:
+        out = mod._handle_command("", session_id="sess-cmd")
+        check("⑦ 默认列本项目 open（含计数头）",
+              "项目 hermes_plugins" in out and "open 2 条" in out, out.splitlines()[0] if out else "")
+        check("⑦ 含两条 open 的 #id 与标题",
+              f"#{_a['id']}" in out and f"#{_b['id']}" in out and "确认 dev→main" in out, out[:200])
+        check("⑦ 不含别的项目与已完成条目",
+              "别的项目" not in out and "已完成的旧事" not in out)
+        out_all = mod._handle_command("all", session_id="sess-cmd")
+        check("⑦ all 跨项目并标项目",
+              "全部项目" in out_all and "别的项目的事项" in out_all and "other-project" in out_all, out_all[:200])
+        out_done = mod._handle_command("done", session_id="sess-cmd")
+        check("⑦ done 只列本项目已完成",
+              "已完成的旧事" in out_done and "确认 dev→main" not in out_done, out_done[:200])
+        out_item = mod._handle_command(f"#{_a['id']}", session_id="sess-cmd")
+        check("⑦ <编号> 输出全文 detail 与 #id",
+              "全文 detail-检查" in out_item and f"#{_a['id']}" in out_item, out_item[:160])
+        check("⑦ help 有用法", "用法" in mod._handle_command("help"))
+        _bad = mod._handle_command("bogus")
+        check("⑦ 乱参数给用法不抛", "看不懂参数" in _bad and "用法" in _bad, _bad[:80])
+        check("⑦ 不存在的编号友好文案", "不存在" in mod._handle_command("999999"))
+        out_fallback = mod._handle_command("", session_id="")
+        check("⑦ 无会话行走 ctx.session_cwd() 推项目",
+              "项目 hermes_plugins" in out_fallback, out_fallback.splitlines()[0] if out_fallback else "")
+        check("⑦ 命令不进 JSON（纯文本输出）",
+              not mod._handle_command("").lstrip().startswith("{"), mod._handle_command("")[:40])
+    finally:
+        core_mod.session_workspace = _orig_ws
+finally:
+    if _saved_db is not None:
+        os.environ["USER_TODO_DB"] = _saved_db
+    else:
+        os.environ.pop("USER_TODO_DB", None)
 
 print()
 print("FAILED: none" if not failures else "FAILED: " + ", ".join(failures))

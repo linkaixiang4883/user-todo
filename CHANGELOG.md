@@ -2,6 +2,12 @@
 
 本插件的值得注意的变更都记在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- 会话斜杠命令 `/user-todo`（纯文本、不进模型）：在 gateway（Telegram 菜单会显示 `user_todo`，分发侧折叠回 `user-todo`）、CLI、TUI 里直接查看——默认本项目 `open`（头部计数 + 每行 `#id [kind·priority]` 标题 + due），`all` 跨项目并标项目，`open|done|archived` 切状态，`<编号>` 看单条全文 detail，`help` 看用法；项目推导与工具一致（会话 cwd → `ctx.session_cwd()`），出错只回一行文案不抛。未加 `register_cli_command` 子命令。
+
 ## [0.5.1] - 2026-12-17
 
 ### Changed

@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 包版本 | `0.5.1`（文件校验和以附录 A 为准） |
+| 包版本 | `0.6.0`（文件校验和以附录 A 为准） |
 | 安装源 | 本文件所在目录 = 插件树本身，同时是**独立 Git 仓库的根**（`hermes plugins install` 可直接装） |
 | 安装目标 | `<HERMES_HOME>/plugins/user-todo/` |
 | 派生目标（App 自动写，**不要手改**） | `<HERMES_HOME>/desktop-plugins/user-todo/` |
@@ -162,6 +162,7 @@ PY
 | 桌面侧栏「待办」/ 右侧面板 | 点侧栏（或 ⌘K「打开待办」）把右侧「待办」标签唤到前台并回到当前会话；面板无 ✕（单 pane 关闭 = 停用插件）；与仪表盘页 15s 内同步 |
 | 会话标题列 | 多数会话有标题；压缩过的会话显示续写标题（`child`），oneshot / cli 这类没有标题的回退首条用户消息摘录（`excerpt`）；解析不到时为空，清单本体不受影响 |
 | 系统提示注入 | 新会话里能找到 `【注入于` 与 `#id` 行（见 §5.6）；会话中途新增待办后该段**不变**（证明是快照） |
+| 会话命令 `/user-todo` | 在 CLI / TUI / gateway 聊天里打 `/user-todo` → 纯文本列本项目 open；`/user-todo all` 跨项目并标项目；`/user-todo <编号>` 看全文；`help` 看用法 |
 
 ### 5.6 注入快照（只读，验证 callable 生效）
 
@@ -196,6 +197,7 @@ tail -3 "$HH/plugin-data/user-todo/render-trace.log"
 （压缩摘要 / inactive / 注入行会被跳过）。清单本体不受影响；有 `excerpt` 说明用的是首条用户消息摘录 |
 | `user_todo` 在会话里看不到 | 可能被 tool_search 折叠：看启动横幅 `🔎 Tool Search … deferred`，用 `tool_search('user_todo')` 搜一下（**英文名**；中文词分词为空、查不到）；插件是否 enabled；系统提示小节只对**新会话**生效 |
 | 两个 todo 搞混了 | 本插件是 `user_todo` / toolset `user_todo`；内置是 `todo_list` / toolset `todo`。数据也分别在 `plugin-data/user-todo/todos.db` 与会话内 |
+| `/user-todo` 没出现 / 没反应 | 改 `__init__.py` 后要重启承载进程才注册新命令（gateway 重启；新开 CLI/TUI 进程）；Telegram 菜单显示 `user_todo` 属平台限制，打 `/user-todo` 或 `/user_todo` 都能命中；TUI/桌面客户端也会把 `_`/`-` 归一（`@hermes/shared/slash`），两种写法都行——只有无 session authority 的 legacy `tui_gateway` 才精确名 |
 | `validate` 打 `⚠ private core imports` | 不该出现；真出现说明有人加了私有 import，改回公开面（`hermes_constants` / `plugins.plugin_storage` / `hermes_state` 在册） |
 | `validate user-todo` 报 `is not a directory` | 参数要传**路径**：在插件目录里跑 `hermes plugins validate .`，或 `hermes plugins validate "$HH/plugins/user-todo"` |
 
@@ -212,25 +214,25 @@ python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-h
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `plugin.yaml` | 436 | `097d4d919651cd8df3af8e6ebf06aa3498b64141e3d575aee09873181df7dd98` |
-| `__init__.py` | 18154 | `829c2b4fc4aed253350c747df28610644fff13de676c603388d28e4d52e5b027` |
+| `plugin.yaml` | 436 | `368e41059fcabf9bb16d0b4484436b215d1a73cc485e786564b702118d1284e2` |
+| `__init__.py` | 23003 | `a50e3dcf97a4fb1972ef8a28618148dd2a65e18d2dc86bb62da5370929d7ae74` |
 | `todo_core.py` | 37759 | `928e404f776d525bbf00b6c1870e2b7d2ef87c660aa0fd2bc6bbfc0628cce29b` |
 | `API.md` | 12416 | `83d4578e615b406aab52f3ac7f7e1845aba60a6acca55f33553ef82da82f4bf2` |
-| `openapi.yaml` | 18062 | `149fd9bcfcf0dfd234191f0e42e98e8bd01b8040dde0cf4a372823b0900b9215` |
-| `dashboard/manifest.json` | 353 | `cfe309fc3adcaffd07e2e5c916f7b4fe4eb2274a11d2df89535eb98e391c1ea3` |
+| `openapi.yaml` | 18062 | `6dbaf77ee58651b8ed6df597d740da96c19072e76a3efefca3a9040942b36246` |
+| `dashboard/manifest.json` | 353 | `3e815d42f51a7ce2e7c67ec321f9f322bb4f433f25f16c0e8e12f58d3f4a70a8` |
 | `dashboard/plugin_api.py` | 5122 | `4e0a204f7cbd8e300db2ea11a0f29e0a5d21f233e396b10a207bdb1017edb70e` |
 | `dashboard/dist/index.js` | 20937 | `4d2260c6eb70cf333f9a4cf714a9e606aa8483526e504648744b49104570ed62` |
 | `desktop/plugin.js` | 19733 | `c9b8f6f3fa480c9b14aca65ddcb3f84b75e7f3ccce80752ba6cbcafa75ad3b43` |
 | `tests/test_todo_core.py` | 22184 | `cb7a79c27b2f6d5654b36e77b9b979c6ea8c742d2dc0289f3932a2e329f9ea7c` |
-| `tests/test_agent_half.py` | 13994 | `d17e9d1cb3d12743e30d27217c04cf5d3b3cec1e4b585814c1d14ab65018f678` |
+| `tests/test_agent_half.py` | 18267 | `3e1ddf1961e5f6a7f186d7225d6ca4f54571912e5c766f3a33fdb0c445102457` |
 | `tests/test_plugin_api.py` | 13040 | `31506d524b2e2db54eefeaab7be54e7095622f52427e2d3361721df7c696f715` |
 | `tests/test_openapi.py` | 6295 | `7c16c8200e48e559d9de64e8f145826958bcaa7336a7fc78820911bcaa20d1cb` |
 | `tests/smoke.mjs` | 19301 | `1e2d6d57adf023b76faf8af162019637eeaae786c0c64a0bd50ad79596cf856d` |
 | `tests/desktop_smoke.mjs` | 18183 | `c113f129da0f578aa47d21dce789cd0afc7917d4ef0850610b6d3c00c399a661` |
-| `README.md` | 1003 | `0317f37e08b6f03e61ebbeeed6d1471d40f5c135e7c51cf4cf19784841a804a1` |
+| `README.md` | 1244 | `dbe051a3be66de6b8cc1167799700eefb128a607c894e0e1ef395a99014c59cf` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
-| `AGENTS.md` | 5703 | `36f4c74ff8555ac943d05dbcdf071dc34c5495473f1f1b35f5720ad900a38438` |
+| `AGENTS.md` | 6796 | `2bd273e9ca2f6bd40e00ce78b3771a8643cf5069b15ad4af27429198d5e82e2c` |
 
 ---
 
