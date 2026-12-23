@@ -232,7 +232,7 @@ python "<技能库>/hermes/hermes-plugin-development/scripts/verify-plugin-doc-h
 | `README.md` | 1244 | `dbe051a3be66de6b8cc1167799700eefb128a607c894e0e1ef395a99014c59cf` |
 | `.gitignore` | 73 | `e1c067a59d37b185cca7a72105cee017f7c201052f07a0b38737eb3892d8b412` |
 | `.gitattributes` | 125 | `61aad4d332ad86cf49f25e2bcc9b5b9cac06b5e60115b3b15530a672a68248cd` |
-| `AGENTS.md` | 6796 | `2bd273e9ca2f6bd40e00ce78b3771a8643cf5069b15ad4af27429198d5e82e2c` |
+| `AGENTS.md` | 7896 | `3a7b2497019fe2a5acb8542e6adadffaafe25d9ebc04c9e989cc1abff3defa66` |
 
 ---
 
