@@ -23,4 +23,4 @@ hermes plugins install linkaixiang4883/user-todo --enable
 
 ## 版本
 
-当前 `0.6.0`。状态数据写在 `$HERMES_HOME/plugin-data/user-todo/`，不写插件目录。
+当前 `0.6.1`。状态数据写在 `$HERMES_HOME/plugin-data/user-todo/`，不写插件目录。

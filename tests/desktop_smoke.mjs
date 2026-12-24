@@ -37,10 +37,15 @@ export const PALETTE_AREA = 'palette';
 // UI kit 只用于真实 App；冒烟里给最小可遍历的占位组件。
 export const Badge = (props) => ({ type: 'span', props: props || {} });
 export const Button = (props) => ({ type: 'button', props: props || {} });
+export const useValue = (atom) => atom && typeof atom.get === 'function' ? atom.get() : atom;
 export const host = {
   navigate: (p) => { globalThis.__nav = p; },
   revealPane: (id) => { globalThis.__revealed = id; },
-  state: { focusedStoredSessionId: { get: () => 's1' } }
+  state: {
+    focusedStoredSessionId: { get: () => 's1' },
+    focusedSessionOwner: { get: () => ({ connectionId: 'local', profile: globalThis.__ownerProfile === undefined ? 'default' : globalThis.__ownerProfile }) },
+    gatewayProfile: { get: () => 'default' }
+  }
 };
 const LIST = { items: [
   { id: 7, title: '等你确认发布', detail: 'dev 已 squash 成 1 个提交', status: 'open',
@@ -359,6 +364,36 @@ await tick();
 const addPost2 = restCalls.filter((c) => c.method === 'POST' && c.path === '/items').pop();
 check('㉖ 不选项目 → body 不带 project',
   !!(addPost2 && addPost2.body && !('project' in addPost2.body)), JSON.stringify(addPost2 || {}));
+
+// ---------------------------------------------------------------- 多智能体作用域（A 修复）
+// queryKey 带当前智能体：切换智能体时不沿用上一个智能体的旧数据
+globalThis.__ownerProfile = 'default';
+rerender();
+const lastKey = () => sdk.queries[sdk.queries.length - 1] || [];
+check('㉗ queryKey 带当前智能体（default）', JSON.stringify(lastKey()).includes('"default"'), JSON.stringify(lastKey()));
+globalThis.__ownerProfile = 'fabu';
+rerender();
+check('㉗ 换智能体后 queryKey 跟着变', JSON.stringify(lastKey()).includes('"fabu"'), JSON.stringify(lastKey()));
+
+// 404 Plugin not found（当前智能体没启用插件）→ 人话提示，而不是原样 404
+{
+  const orig = ctx.rest;
+  ctx.rest = async (p, opts) => {
+    if (opts && opts.method && opts.method !== 'GET') throw new Error('404: {"detail":"Plugin not found"}');
+    return orig(p, opts);
+  };
+  rerender();
+  const arc = byAct('archive')[0];
+  if (arc) arc.props.onClick();
+  await tick();
+  rerender();
+  check('㉘ 404 Plugin not found → 提示当前智能体没启用待办',
+    page().includes('没有启用') && page().includes('fabu') && !page().includes('操作失败'),
+    page().slice(-200));
+  ctx.rest = orig;
+}
+globalThis.__ownerProfile = 'default';
+rerender();
 
 const failed = results.filter((r) => !r.ok).map((r) => r.name);
 console.log('');

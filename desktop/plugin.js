@@ -5,7 +5,7 @@
  * 语义：状态机见仓库 AGENTS.md §8；不做乐观更新，写完 invalidate 重拉。
  * 样式：只用桌面主题变量（--ui-*），不硬编码颜色、不设背景。
  */
-import { queryClient, useQuery, host, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, Badge, Button } from '@hermes/plugin-sdk'
+import { queryClient, useQuery, useValue, host, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, Badge, Button } from '@hermes/plugin-sdk'
 import { useRef, useState, useEffect } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
@@ -16,6 +16,27 @@ const PRIORITY = { high: '高', normal: '中', low: '低' }
 const KIND = { action: '动手', decision: '拍板' }
 
 let rest = null // register(ctx) 注入
+
+// 插件页是 app 级（任何智能体都看得见），但 ctx.rest 的后端作用域是「当前智能体」：
+// 取法与 Hermes api/plugins.ts::pluginRequestScope 一致 —— focused owner → 网关 ambient profile。
+// 没装/没启用 user-todo 的智能体会回 404 {"detail":"Plugin not found"}，要转成人话提示。
+function useAgentScope() {
+  const st = (host && host.state) || {}
+  const ownerAtom = st.focusedSessionOwner
+  const gwAtom = st.gatewayProfile
+  const owner = ownerAtom ? useValue(ownerAtom) : null
+  const gw = gwAtom ? useValue(gwAtom) : ''
+  return (owner && owner.profile) || gw || ''
+}
+
+function pluginNotFound(e) {
+  return /Plugin not found/i.test(String((e && e.message) || e || ''))
+}
+
+function notEnabledText(agent) {
+  return '当前智能体' + (agent ? '（' + agent + '）' : '')
+    + '没有启用「待办」插件（Hermes 的插件按智能体隔离）。请切到已启用它的智能体（如 Hermes），或在当前智能体的 设置 → 插件 里启用 user-todo 后重试。'
+}
 
 const UI = {
   text: 'var(--ui-text-secondary)',
@@ -105,9 +126,9 @@ function fmtDate(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-function useItems(tab, q) {
+function useItems(tab, q, agent) {
   return useQuery({
-    queryKey: [ID, 'items', tab, q],
+    queryKey: [ID, 'items', agent || '', tab, q],
     queryFn: () => rest(`/items?status=${encodeURIComponent(tab)}&q=${encodeURIComponent(q)}&limit=200`),
     refetchInterval: REFRESH_MS,
     refetchIntervalInBackground: true,
@@ -126,8 +147,9 @@ function Pane() {
   const [projects, setProjects] = useState([])
   const [newProject, setNewProject] = useState('')
   const [err, setErr] = useState('')
+  const agent = useAgentScope()
 
-  const { data, isLoading, isError, error } = useItems(tab, q)
+  const { data, isLoading, isError, error } = useItems(tab, q, agent)
   const rows = (data && data.items) || []
   const counts = (data && data.counts) || { open: 0, done: 0, archived: 0, total: 0 }
 
@@ -136,7 +158,7 @@ function Pane() {
     rest('/projects')
       .then((d) => setProjects((d && d.projects) || []))
       .catch(() => {})
-  }, [])
+  }, [agent])
 
   const busyRef = useRef(false)
 
@@ -151,7 +173,7 @@ function Pane() {
         return queryClient.invalidateQueries({ queryKey: [ID] }).then(() => true)
       })
       .catch((e) => {
-        setErr('操作失败：' + String((e && e.message) || e))
+        setErr(pluginNotFound(e) ? notEnabledText(agent) : '操作失败：' + String((e && e.message) || e))
         return false                                      // 失败要能被调用方看见
       })
       .then((ok) => {
@@ -177,7 +199,7 @@ function Pane() {
         due: (full.due_at || it.due_at) ? fmtDate(full.due_at || it.due_at) : ''
       })
     }).catch((e) => {
-      setErr('读取详情失败：' + String((e && e.message) || e))
+      setErr(pluginNotFound(e) ? notEnabledText(agent) : '读取详情失败：' + String((e && e.message) || e))
     })
   }
 
@@ -431,7 +453,9 @@ function Pane() {
                 style: styles.error,
                 children: [
                   jsx('div', {
-                    children: '读取失败：' + String((error && error.message) || error || '未知错误')
+                    children: pluginNotFound(error)
+                      ? notEnabledText(agent)
+                      : '读取失败：' + String((error && error.message) || error || '未知错误')
                   }),
                   jsx(Button, {
                     type: 'button',

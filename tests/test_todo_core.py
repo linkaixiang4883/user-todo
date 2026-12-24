@@ -417,6 +417,7 @@ _cf.executescript("""
 CREATE TABLE projects (id TEXT PRIMARY KEY, slug TEXT, name TEXT, description TEXT,
   icon TEXT, color TEXT, board_slug TEXT, primary_path TEXT, created_at REAL, archived INTEGER DEFAULT 0);
 CREATE TABLE project_folders (project_id TEXT, path TEXT, label TEXT, is_primary INTEGER, added_at REAL);
+CREATE TABLE project_agents (project_id TEXT, profile TEXT, added_at INTEGER, PRIMARY KEY (project_id, profile));
 """)
 PROJ_A = "D:/work/a".replace("/", os.sep)
 PROJ_B = "D:/work/a/nested".replace("/", os.sep)
@@ -430,6 +431,8 @@ _cf.execute("INSERT INTO projects(id,slug,name,primary_path,archived) VALUES(?,?
 _cf.execute("INSERT INTO project_folders VALUES(?,?,?,?,?)", ('p1', PROJ_A, None, 1, 0))
 _cf.execute("INSERT INTO project_folders VALUES(?,?,?,?,?)", ('p2', PROJ_B, None, 1, 0))
 _cf.execute("INSERT INTO project_folders VALUES(?,?,?,?,?)", ('p3', PROJ_OLD, None, 1, 0))
+for _pid in ('p1', 'p2', 'p3'):
+    _cf.execute("INSERT INTO project_agents VALUES(?,?,?)", (_pid, 'default', 0))
 _cf.commit()
 import hermes_constants as _hc
 _saved_get_home = _hc.get_hermes_home

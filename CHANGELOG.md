@@ -2,6 +2,13 @@
 
 本插件的值得注意的变更都记在这里。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.6.1] - 2026-12-25
+
+### Fixed
+
+- 桌面/Webapp 的「待办」页：切到没启用本插件的智能体（profile）后不再显示上一个智能体的旧缓存（数据查询键带上当前智能体），后端按智能体隔离返回 `404 {"detail":"Plugin not found"}` 时改为提示「当前智能体（<名>）没有启用待办插件」，并说明切回已启用它的智能体或在 设置 → 插件 里启用（不再原样弹 404）。桌面冒烟 42 → 45 例。
+- 测试夹具补齐 Hermes 1.1.0 引入的 `project_agents` 表（`projects_db.project_for_path` 现在按 profile 过滤），oracle 对账用例恢复通过。
+
 ## [0.6.0] - 2026-12-18
 
 ### Added
